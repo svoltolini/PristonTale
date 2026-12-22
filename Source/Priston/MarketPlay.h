@@ -94,12 +94,22 @@ private:
     void AtlasWalk();
     bool ResidentRoute(ATownGuide* Person,TArray<FVector>& Points) const;
     bool PlanRoute(const FVector& Target,TArray<FVector>& Points) const;
+    bool bUniversity=false;
+    int PageSpell=0;
+    void SpellCommand(int Code);
+    bool BellInput(FKey Key,EInputEvent Event);
+    bool BellAim(FVector& Out) const;
+    void Step(FVector At);
+    void UpdateCleric(float Dt);
+#if UE_BUILD_DEVELOPMENT
+    void ClericTour(float Dt);
+    TSharedPtr<struct FBellRun> BellRun;
+#endif
     void UseWaylight(EWaylightAction Action);
     void CheckStreetView();
     UPROPERTY(Transient) TObjectPtr<ACameraActor> ClassCamera;
     TSharedPtr<struct FStreamableHandle> PreviewAssets;
     FRotator ClassFacing;
-    int MageStyle=0;
     void OpenClasses();
     void ClassKey(FKey Key);
     void FrameClass();
@@ -112,7 +122,7 @@ private:
     double NextServiceClick=0;
     ETradeItem LastTrade=ETradeItem::Count;
     bool bInVale=false, bArriving=true, bChangingMap=false;
-    bool bBook=false, bFaceSite=false;
+    bool bBook=false, bFaceSite=false, bDodgeRoute=false;
     int FollowSite=INDEX_NONE;
     void ToggleFieldGuide();
     void CrossBoundary();

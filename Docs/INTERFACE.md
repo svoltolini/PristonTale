@@ -1,6 +1,6 @@
 # Playing Priston
 
-Choose **Play** or press **Enter**. The title shows the market before the first simulation tick. A direct launch with `-QuickPlay` skips the title. Every launch begins a new traveller session. Returning from the Vale during that session keeps your traveller, equipment, coins, supplies, lesson and hunt results.
+Choose **Play** or press **Enter**. The title shows the market before the first simulation tick. A direct launch with `-QuickPlay` skips the title. Every launch begins a new traveller session with your last confirmed class. The default with the local roster is the wand Cleric. Returning from the Vale during that session keeps your traveller, equipment, coins, supplies, lesson and hunt results.
 
 ## A first visit
 
@@ -9,7 +9,7 @@ Choose **Play** or press **Enter**. The title shows the market before the first 
 3. **Find Lukas** from the bag. Review the clasp upgrade. Cancelling leaves 4 coins and both ingredients. Confirming once uses the original clasp, one sunstone and 2 coins. A worn clasp stays worn. Reto buys back unworn goods from his own stall for 1 coin each.
 4. Press **Q** outside in Sunwell to find Master Anselm. Learn Waylight, then try **Practise**. The fountain or Sun Gate trail costs 1 mana, lasts up to a minute and leaves you in control of movement. Silvan sells draughts for 1 coin. When mana, draughts and coins all run out, Anselm restores a charge for free.
 5. Press **J**, choose **Travel** and **Windbell cart**, inspect the route and select **Walk**. Beside the cart, choose **Enter Windbell Vale**. The trip can also start from the **L** shortcuts. Neither the cart nor a nearby door needs the list to stay open.
-6. In the Vale, open **Routes** and try **Pear Rows**. Click a creature to hunt or an herb to gather. **Esc** stops a solo hunt. Packs defend their clearing until you run clear. **Q** casts Starfall on eligible enemies in range when ready. The counter shows the cooldown. The safe road and East Bell are places to recover.
+6. In the Vale, open **Routes** and try **Pear Rows**. Click a creature to hunt or an herb to gather. **Esc** stops a solo hunt. Packs defend their clearing until you run clear. **Q** casts the Cleric’s first equipped spell, initially Divine Rays, or Starfall for other classes. The counter shows the cooldown. The safe road and East Bell are places to recover.
 7. **B** opens the guide. Select an entry for combat details and current drops. The **Materials** tab in the bag includes field goods and your sunstone. Hunt earnings are the total coins gained in this session. They already went into your spendable purse. Spending coins leaves that earnings total unchanged.
 8. Use **Walk to East Bell**, then **Return to Sunwell**. Check your bag and XP in town. **P** opens pause. **Quit** asks before ending the session. The calendar and local settings survive an ordinary quit.
 
@@ -22,12 +22,13 @@ The optional player models, recorded speech and monster roster depend on the loc
 | Movement | Click or hold left mouse. Shift walks, E toggles sprint and held Space sprints. Releasing a held steer stops it. |
 | Camera | A/D orbit, W/S tilt, right drag rotates and wheel or trackpad zooms. |
 | Exploration | L or the watch opens routes. Tab or a compass click changes range. J opens the area map. C previews classes. |
-| Quick slots | 1 life, 2 mana and 3 vigour. Q is Waylight in town and Starfall in the Vale. Hover for costs, availability or the reason a slot is blocked. |
+| Quick slots | 1 life, 2 mana and 3 vigour. Q is Waylight in town. In the Vale it is the Cleric’s first spell or Starfall for other classes. Hover for costs, availability or the reason a slot is blocked. |
+| Cleric | [Spellbook](CLERIC.md) on H, automatic Bellbolt on T, Q/4/5/6 and ultimate 7, Veil Step on X. Select the other key layout in H to use Z/X/4/5/6 with Y for Veil Step. |
 | Traveller | I or V opens the bag. Click the portrait for traveller details. B opens the field guide in the Vale. |
 | Area map | Drag or use WASD to pan. Wheel over the chart or use +/− to zoom. Home recentres. Filter by the symbols above the list. Select a pin or row to preview. Walk commits. Cancel closes the chart. Esc during the walk cancels movement. |
 | Menus | Use the pointer or Tab, Shift + Tab and arrows. Enter activates. Left/right step a setting. Wheel over lists, use Page Up/Down or use the paging buttons. Esc returns one level. |
 | Conversations | Hear again replays the current line. Farewell leaves. A forge preview takes priority on Esc. The buttons beside a long subtitle page through its text. |
-| Class preview | 1–6 or up/down select. Tab switches available Mage looks. Left/right rotate. Space previews. Enter confirms. C or Esc restores the original choice. |
+| Class preview | 1–6 or up/down select. Left/right rotate. Space previews. Enter or Choose saves the class locally. C or Esc keeps your prior choice. |
 | Session | P pauses or resumes. Idle Esc opens pause. F1 opens help. G opens settings. M toggles music and K toggles footsteps in the Vale. |
 | Development preview | N changes light, F changes season, and R toggles precipitation. These are development controls. |
 

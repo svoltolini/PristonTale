@@ -56,6 +56,8 @@ struct FAtlasCanvas
     void Area();
     void Street();
     void Ribbon();
+    void Spells();
+    void BellBar();
     void Picker();
     void HuntLabels();
     static FString Coins(int N) { return FString::FromInt(N)+(N==1?TEXT(" coin"):TEXT(" coins")); }

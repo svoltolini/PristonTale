@@ -15,10 +15,10 @@ struct FAtlasOptions
     void Save(bool Test);
 };
 
-enum class EAtlasPage : uint8 { World, Title, Pause, Options, Help, Quit, Chart, Display, Bag, Guide };
+enum class EAtlasPage : uint8 { World, Title, Pause, Options, Help, Quit, Chart, Display, Bag, Guide, Spells };
 enum class EAtlasOp : uint8
 {
-    Legacy, Back, Play, Pause, Help, Quit, Exit, Options, Section, Option, Reset, Display, Keep,
+    Legacy, Spell, Back, Play, Pause, Help, Quit, Exit, Options, Section, Option, Reset, Display, Keep,
     Bag, Chart, Guide, Classes, Tab, Material, Creature, Scroll, Tip, Stop, Marker, Pin, Filter, Zoom,
     Centre, Walk, Gate, Ignore, Caption, Previous, Next
 };

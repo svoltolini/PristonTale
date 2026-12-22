@@ -55,7 +55,7 @@ def create(w, name):
     require(name not in w['players'], 'Already enrolled')
     p = dict(seq=0, xp=0, coin=0, hunt=0, hp=LEVELS[1]['hp'], mana=0,
              res=R['Reserve']*1000, rest=0, star=0, learned=False, quest=False,
-             look=0, party=0, site=TOWN, eta=0, bag={}, worn=[], carry=0, route=0,
+             look=3, party=0, site=TOWN, eta=0, bag={}, worn=[], carry=0, route=0,
              note='Welcome to Sunwell')
     w['players'][name] = p
     for k in (0, 2, 8):
@@ -195,7 +195,7 @@ def command(w, name, cmd, wall, online, enabled, events):
             require(not new or sum(q['party']==new for q in w['players'].values())<32, 'Party full')
             p['party'] = new
         else:
-            p['look'] = (p['look']+1)%7
+            p['look'] = (p['look']+1)%6
         return 'Party updated' if op == 'party' else 'Outfit changed'
     if op in ('act','star','aid','guard'):
         require(den and den['kind'] in enabled and any(den['hp']), 'No live target')

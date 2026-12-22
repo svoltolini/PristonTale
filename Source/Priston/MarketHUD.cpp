@@ -151,7 +151,8 @@ void AMarketHUD::DrawHUD()
 #endif
         return;
     }
-    if(U.Page==Page::Bag) View.Inventory();
+    if(U.Page==Page::Spells) View.Spells();
+    else if(U.Page==Page::Bag) View.Inventory();
     else if(U.Page==Page::Guide) View.Book();
     else if(U.Page==Page::Chart) View.Area();
     else if(U.Page!=Page::World) View.Menus();

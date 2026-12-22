@@ -108,13 +108,13 @@ void UMageMesh::AnimatePlayer(float Dt,float Speed)
     }
     SetPosition(Clips[Gait].Time(Gait?Cycle:FMath::Frac(ReadyTime/4)),false);
     float Charge=Lift;
-    if(bV2 && (Look==0 || Look==6))
+    if(bV2 && Look==0)
     {
         const float Age=Previewing()?PreviewAge:Hunt && (Hunt->BasicVisible || Hunt->BasicConfirmed)?Hunt->BasicAge:1.f;
         Charge=FMath::Max(Charge,FMath::SmoothStep(0.f,.19f,Age)*(1-FMath::SmoothStep(.22f,.46f,Age)));
     }
     if(Radiance) Radiance->SetScalarParameterValue(TEXT("Charge"),Charge);
-    PalmLight->SetIntensity((Look==0?14000:0)+Charge*42000);
+    PalmLight->SetIntensity(Charge*42000);
 }
 
 void UMageMesh::Layer(int First,int Last,float T,float Alpha,bool FullBody)
@@ -164,6 +164,27 @@ void UMageMesh::LayerActions()
         Apply(PlayerClips::Recover,RecoverAge/1.1f,(1-FMath::SmoothStep(.58f,1.1f,RecoverAge))*
             (Gait?0.f:1.f),true);
     }
+    if(bFocusRig && Combat.IsValid() && !Previewing())
+    {
+        const auto& B=Combat->Caster();
+        const auto& C=B.Pose;
+        const bool Step=B.StepEnd>B.Time;
+        const bool Salute=B.Time-B.Induction<1 && !Gait && !Step && (C.Id<0 || C.Start<B.Induction);
+        if(Step || C.Id>=0 || Salute)
+        {
+            const bool Bolt=C.Id==SunBell::Bellbolt;
+            const double Phase=Salute?B.Time-B.Induction:Step?1-(B.StepEnd-B.Time)/.32:(B.Time-C.Start)*1000/SunBell::Info(C.Id).Action;
+            const FVector Move=GetOwner()->GetActorRotation().UnrotateVector(B.StepTo-B.StepFrom);
+            const int Direction=FMath::Abs(Move.X)>FMath::Abs(Move.Y)?(Move.X<0?18:5):Move.Y<0?19:20;
+            static constexpr int PoseFor[]={0,1,2,3,4,7,8,9,7,10,11,12,7,13,14,7,15,16,17,7};
+            static_assert(UE_ARRAY_COUNT(PoseFor)==SunBell::Count);
+            const int Take=Salute?7:Step?Direction:Bolt?6:PoseFor[C.Id];
+            const int First=395+31*Take;
+            const float Weight=FMath::SmoothStep(0.,.08,Phase)*(1-FMath::SmoothStep(.81,1.,Phase));
+            if(Bolt && !Step && !Salute && B.Sun!=2) Apply(C.Serial%2?BasicA:BasicB,Phase,Weight,!Gait);
+            else Layer(First,First+30,Phase,Weight,!Gait || Step);
+        }
+    }
     Apply(PlayerClips::Cast,Skill,FMath::SmoothStep(0.f,.12f,Skill)*(1-FMath::SmoothStep(.75f,1.f,Skill)),false);
 }
 
@@ -186,6 +207,18 @@ void UMageMesh::PlantFeet()
             Bones[I].SetRotation((Q*Bones[I].GetRotation()).GetNormalized());
         }
     };
+    if(bFocusRig && Combat.IsValid() && !Previewing())
+    {
+        const auto& Spell=Combat->Caster();
+        if(Spell.Pose.Id==SunBell::DivineRays)
+        {
+            // The Varinha strip has one hand joint. Turn the palm in to cup the
+            // crystal during the hold and fold it away on the downstroke.
+            const double Age=Spell.Time-Spell.Pose.Start;
+            const double Cup=FMath::SmoothStep(.02,.29,Age)*(1-FMath::SmoothStep(.42,.52,Age));
+            Bend(TEXT("hand_l"),-17*Cup,-12*Cup,32*Cup);
+        }
+    }
     if(FMath::Abs(Lean)+FMath::Abs(Turn)+FMath::Abs(Trail)>.012f)
     {
         Bend(TEXT("spine"),-4*Turn,8*Turn,5*Lean);

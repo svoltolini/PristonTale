@@ -3,6 +3,7 @@
 #include "Facets.h"
 #include "PlayerClasses.h"
 #include "Waylight.h"
+#include "Windbell.h"
 #include "Engine/GameInstance.h"
 #include "Animation/AnimSequence.h"
 #include "Components/PointLightComponent.h"
@@ -148,11 +149,21 @@ void UMageMesh::Equip(UMaterialInterface* Paint)
     UseModels=!FParse::Param(FCommandLine::Get(),TEXT("BaseCast"));
 #endif
     auto* Session=GetWorld()->GetGameInstance()->GetSubsystem<UWaylightSession>();
-    if(UseModels && (SelectLook(Session->PlayerLook) || SelectLook(0)))
+    // A partial wardrobe may be missing the last chosen character. Do not
+    // write the substitute back to the player's on-disk preference.
+    if(UseModels)
     {
-        Session->PlayerLook=Look;
-        AddFill();
-        return;
+        const int Preferred=Session->PlayerLook;
+        bool Ready=SelectLook(Preferred);
+        if(!Ready && Preferred!=PristonClasses::Cleric) Ready=SelectLook(PristonClasses::Cleric);
+        for(int I=0;!Ready && I<PristonClasses::Count;++I)
+            if(I!=Preferred && I!=PristonClasses::Cleric) Ready=SelectLook(I);
+        if(Ready)
+        {
+            Session->PlayerLook=Look;
+            AddFill();
+            return;
+        }
     }
     auto* Body=UseModels ? Wardrobe<USkeletalMesh>(TEXT("Mesh/Male/Presets/SKM_Preset_Male_24")) : nullptr;
     if(Body)
@@ -493,8 +504,13 @@ void UMageMesh::MakeRobes(UProceduralMeshComponent* Body,
 bool UMageMesh::SelectLook(int32 Index)
 {
     if(Index<0 || Index>=UE_ARRAY_COUNT(PristonClasses::Looks)) return false;
-    if(Index==Look) return true;
-    const FString Name=PristonClasses::Looks[Index].Asset;
+    auto* Hunt=GetWorld()->GetGameInstance()->GetSubsystem<UWindbellHunt>();
+    const bool Wand=Index==3;
+    if(Index==Look && Wand==bWand) return true;
+    FString Name=PristonClasses::Looks[Index].Asset;
+    const FString Variant=TEXT("Varinha");
+    const bool Custom=Index==3 && FPackageName::DoesPackageExist(TEXT("/Game/Characters/Players/")+Variant+TEXT("/SK_")+Variant);
+    if(Custom) Name=Variant;
     const FString Folder=TEXT("/Game/Characters/Players/")+Name+TEXT("/");
     const FString Model=Folder+TEXT("SK_")+Name, Clip=Folder+TEXT("A_")+Name;
     if(!FPackageName::DoesPackageExist(Model) || !FPackageName::DoesPackageExist(Clip)) return false;
@@ -503,8 +519,10 @@ bool UMageMesh::SelectLook(int32 Index)
     if(!Body || !Track || Track->GetSkeleton()!=Body->GetSkeleton() ||
         Body->GetRefSkeleton().FindBoneIndex(TEXT("hand_l"))==INDEX_NONE ||
         Body->GetRefSkeleton().FindBoneIndex(TEXT("spine"))==INDEX_NONE ||
-        !PlayerClips::Supported(Track->GetPlayLength())) return false;
-    const bool Updated=PlayerClips::Current(Track->GetPlayLength());
+        (Custom ? (!FMath::IsNearlyEqual(Track->GetPlayLength(),1045.f/30,.01f) ||
+          Body->GetRefSkeleton().FindBoneIndex(TEXT("focus_tip"))<0 || Body->GetRefSkeleton().FindBoneIndex(TEXT("focus_grip"))<0)
+          : !PlayerClips::Supported(Track->GetPlayLength()))) return false;
+    const bool Updated=Custom || PlayerClips::Current(Track->GetPlayLength());
     if(Updated)
     {
         for(const FName Joint : {FName(TEXT("foot_l")),FName(TEXT("foot_r")),FName(TEXT("pelvis")),
@@ -523,11 +541,14 @@ bool UMageMesh::SelectLook(int32 Index)
     SetCanEverAffectNavigation(false);
     SetLightingChannels(true,false,true);
     VisibilityBasedAnimTickOption=EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
-    FocusBone=DoesSocketExist(TEXT("waystone")) ? TEXT("waystone") : TEXT("hand_l");
+    bFocusRig=Custom;
+    bWand=Wand;
+    Combat=Hunt;
+    FocusBone=Custom?TEXT("focus_tip"):DoesSocketExist(TEXT("waystone")) ? TEXT("waystone") : TEXT("hand_l");
     if(!PalmLight) AddPalmLight(this,FocusBone);
     else PalmLight->AttachToComponent(this,FAttachmentTransformRules::SnapToTargetNotIncludingScale,FocusBone);
     PalmLight->SetLightColor(Dye(PristonClasses::Looks[Index].Colour));
-    PalmLight->SetIntensity(Index==0 ? 14000 : 0);
+    PalmLight->SetIntensity(0);
     PrestreamTextures(3.f,true);
     const int Crystal=GetMaterialIndex(TEXT("Crystal"));
     if(Crystal!=INDEX_NONE) Radiance=CreateDynamicMaterialInstance(Crystal);

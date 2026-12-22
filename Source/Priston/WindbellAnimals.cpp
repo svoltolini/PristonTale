@@ -138,7 +138,7 @@ void UWindbellHunt::UpdateModels(float Dt,const FVector& Here,float Now)
         for(int J=0;J<Group.Size;++J)
         {
             auto& A=Animals[Group.First+J];
-            Lane[J]=A.Lane*(1.-FMath::Clamp(Dt*6.,0.,1.));
+            Lane[J]=A.Move.Live?A.Lane:A.Lane*(1.-FMath::Clamp(Dt*6.,0.,1.));
         }
         for(int Pass=0;Pass<4;++Pass)
         for(int J=0;J<Group.Size;++J)
@@ -157,12 +157,13 @@ void UWindbellHunt::UpdateModels(float Dt,const FVector& Here,float Now)
             if(Gap<1.) Cross=FVector::CrossProduct(FVector::UpVector,Velo);
             if(Cross.IsNearlyZero()) Cross=FVector::RightVector;
             const FVector Shift=Cross.GetSafeNormal2D()*((Room-Gap)*(Ahead>0?.15:.5));
-            Lane[J]+=Shift;
-            Lane[K]-=Shift;
+            if(!A.Move.Live) Lane[J]+=Shift*(B.Move.Live?2.:1.);
+            if(!B.Move.Live) Lane[K]-=Shift*(A.Move.Live?2.:1.);
         }
         for(int J=0;J<Group.Size;++J)
         {
             auto& A=Animals[Group.First+J];
+            if(A.Move.Live) continue;
             A.Lane=FMath::VInterpConstantTo(A.Lane,Lane[J].GetClampedToMaxSize(Room*.66),Dt,225.f);
         }
     }
@@ -204,11 +205,11 @@ void UWindbellHunt::UpdateModels(float Dt,const FVector& Here,float Now)
             continue;
         }
         const bool Group=Site.Pack!=INDEX_NONE;
-        const bool Fighting=(Group?Packs[Site.Pack].Alert:Target==I) && D<=Site.Range();
+        const bool Fighting=(Group?Packs[Site.Pack].Alert:(Target==I || Solo==I)) && D<=Site.Range();
         const float Time=Now+I*1.739f;
         const float Bite=Group?A.Bite:Counter;
         const V Face=(Here-A.Feet).GetSafeNormal2D();
-        if(!Group)
+        if(!Group && I!=Solo)
         {
             const float Cycle=7.3f+.47f*(I%7);
             const float Visit=FMath::Fmod(Time,2*Cycle);

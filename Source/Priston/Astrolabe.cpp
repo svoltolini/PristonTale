@@ -142,6 +142,7 @@ void AMarketHUD::PaintPortrait(APawn* Traveller)
 
 void FAtlasCanvas::Ribbon()
 {
+    if(P.PlayerLook()==3 && (P.InVale() || Hunt.Exercise>=0)) { BellBar(); return; }
     const bool Field=P.InVale(),Big=T>1.45;
     const float Height=Big?180:142,Width=FMath::Min(W-30,1028+220*(T-1)),X=(W-Width)*.5f,B=Y-Height-8;
     const float Size=Big?157:141,V=B+Height*.5;
@@ -162,7 +163,8 @@ void FAtlasCanvas::Ribbon()
     const float LineH=(Height-48)/3;
     const int Now[]={Bag.Health(),Bag.ManaNow(),Bag.Stamina()};
     const int Cap[]={Bag.MaxHealth(),Bag.ManaLimit(),100};
-    const TCHAR* Names[]={TEXT("HP"),TEXT("Mana"),TEXT("Stamina")};
+    const TCHAR* Names[]={TEXT("HP"),P.PlayerLook()==3?TEXT("Waylight"):TEXT("Mana"),TEXT("Stamina")};
+    if(P.PlayerLook()==3) Button(TEXT("Spells  H"),X+Width+4,B+48,114,Row,O::Spell,40);
     FString Tip;
     if(Box(X,B,Start-X,Height).IsInside(Mouse))
         Tip=FString::Printf(TEXT("Level %d   ·   %d / %d XP   ·   %s   ·   I for equipment"),Hunt.Level,Hunt.XP,Windbell::Goal(Hunt.Level),*Coins(Bag.Coins()));

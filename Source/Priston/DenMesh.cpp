@@ -18,12 +18,15 @@ void UDenMesh::AdvanceAnimal(UWindbellHunt& Hunt,int I,float Dt,const FVector& H
     const auto& Site=Sites()[I];
     const auto& Body=Den::Bodies[Site.Kind-1];
     auto& A=Hunt.Animals[I];
+    SetTell(Hunt,I);
     const bool Pack=Site.Pack!=INDEX_NONE;
-    const bool Focus=Pack?Hunt.Packs[Site.Pack].Alert:Hunt.Target==I;
+    const bool Focus=Pack?Hunt.Packs[Site.Pack].Alert:(Hunt.Target==I || Hunt.Solo==I);
     const double Distance=FVector::Dist2D(Here,A.Feet);
-    const bool Active=Focus && Distance<=Site.Range() && (Pack || Hunt.EnemyHP>0);
+    const auto& Tactic=A.Move;
+    const bool Locked=Tactic.Live || (Tactic.Fade>.16f && !Tactic.Broken);
+    const bool Active=Focus && (Distance<=Site.Range()+1.e-5 || Locked) && (Pack || Hunt.EnemyHP>0);
     const FVector Visual=A.Feet+A.Lane;
-    const FVector Aim=(Here-Visual).GetSafeNormal2D();
+    const FVector Aim=Locked?Tactic.Axis:(Here-Visual).GetSafeNormal2D();
     auto Take=[&](Den::FTake Action,float K,float Ease=.135f)
     {
         Sample(Action.Start,FMath::Clamp(K,0.f,float(Action.Length)),Dt,Ease);
@@ -61,18 +64,18 @@ void UDenMesh::AdvanceAnimal(UWindbellHunt& Hunt,int I,float Dt,const FVector& H
     GuardClock=FMath::Fmod(GuardClock+Dt,8.f);
     const float Counter=Pack?A.Bite:Hunt.Counter;
     const float Lead=Den::Impact/Den::Rate;
-    const bool Casting=Active && (A.Released<Lead || (A.Casting && Counter<=UWindbellHunt::TravelTime+.52f));
+    const bool Casting=Active && (A.Released<Lead || A.Casting);
     const bool Close=Active && !Casting && ((!A.LastRanged && A.Connected<Lead) || (Counter>0 && Counter<=Lead));
-    const bool Chase=Pack && A.Running;
+    const bool Chase=(Pack || Hunt.Solo==I || A.ShiftTime>0) && A.Running;
     float Stride=A.Stride;
-    bool Walk=Pack && A.Speed>4;
+    bool Walk=(Pack || Hunt.Solo==I || A.ShiftTime>0) && A.Speed>4;
     bool Turning=false;
     if(!Pack)
     {
         if(Focus)
         {
             A.Yaw=FMath::FixedTurn(A.Yaw,float(Aim.Rotation().Yaw),Dt*(Site.Kind==Rare?212.f:396.f));
-            A.Speed=0;
+            if(Hunt.Solo!=I && A.ShiftTime<=0) A.Speed=0;
             if(!Chosen && Distance<980) Hunt.Cue(I,ECue::Notice);
         }
         else
@@ -96,13 +99,22 @@ void UDenMesh::AdvanceAnimal(UWindbellHunt& Hunt,int I,float Dt,const FVector& H
             const FVector Axis=FRotator(0,Base,0).Vector();
             const FVector Destination=Site.P+Axis*(Span*(Back?1-Travel:Travel));
             A.Speed=FVector::Dist2D(A.Feet,Destination)/FMath::Max(Dt,.001f);
-            A.Feet=Destination;
+            const FVector ReturnStep=Destination-A.Feet;
+            if(Current!=INDEX_NONE && ReturnStep.Size2D()>Dt*205.+1.)
+            {
+                const auto Shift=ReturnStep.GetClampedToMaxSize(Dt*194.);
+                A.Feet+=Shift;
+                A.Speed=Shift.Size2D()/FMath::Max(.001f,Dt);
+                A.Stride=FMath::Frac(A.Stride+float(Shift.Size2D()/(Body.Walk*Site.Species().Size)));
+            }
+            else A.Feet=Destination;
             A.Feet.Z=Height(A.Feet.X,A.Feet.Y);
             A.Yaw=Current==INDEX_NONE?Yaw:FMath::FixedTurn(A.Yaw,Yaw,Dt*(Site.Kind==Rare?155.f:296.f));
-            Walk=Travel>0 && Travel<1 && !Resuming;
-            Stride=FMath::Frac(Travel*Cycles);
+            const bool Regroup=FVector::DistSquared2D(A.Feet,Destination)>1.;
+            Walk=Regroup || (Travel>0 && Travel<1 && !Resuming);
+            Stride=Regroup?A.Stride:FMath::Frac(Travel*Cycles);
             A.Stride=Stride;
-            Turning=U>0 || Resuming;
+            Turning=!Regroup && (U>0 || Resuming);
             if(Turning)
             {
                 const float Diff=FMath::FindDeltaAngleDegrees(A.Yaw,Yaw);
@@ -144,7 +156,7 @@ void UDenMesh::AdvanceAnimal(UWindbellHunt& Hunt,int I,float Dt,const FVector& H
     if(Casting)
     {
         const float K=A.Released<Lead?Den::Impact+Den::Rate*A.Released:
-            Den::Impact*(1-(Counter-UWindbellHunt::TravelTime)/.52f);
+            Den::Impact*(1-(Counter-Tactic.Flight)/FMath::Max(.05f,Tactic.Lead-Tactic.Flight));
         Take(Den::Cast,K,.095f);
     }
     else if(Close)
@@ -160,7 +172,7 @@ void UDenMesh::AdvanceAnimal(UWindbellHunt& Hunt,int I,float Dt,const FVector& H
         FourFeet=Site.Kind==Rare;
         const double Engage=Bound?FMath::SmoothStep(7.f,15.f,K)-FMath::SmoothStep(20.f,29.f,K):
             FMath::SmoothStep(5.f,17.f,K)-FMath::SmoothStep(19.f,31.f,K);
-        const double TravelCm=FMath::Clamp(FVector::Dist2D(Visual,Here)-Reach,-.21*Site.Species().Size,Site.Range()-Reach);
+        const double TravelCm=FMath::Clamp(FVector::Dist2D(Visual,Locked?Tactic.AimPoint:Here)-Reach,-.21*Site.Species().Size,Site.Range()-Reach);
         Offset=Aim*(Engage*TravelCm);
         if(!Bound && !FourFeet && TravelCm>.47*Site.Species().Size)
         {
@@ -193,7 +205,29 @@ void UDenMesh::AdvanceAnimal(UWindbellHunt& Hunt,int I,float Dt,const FVector& H
         else if(Focus || Distance<405.) Take(Den::Ready,FMath::Fmod(GuardClock*30,48.f),.19f);
         else Take(Den::Watch,FMath::Fmod((Pack?GuardClock:Clock)*30,120.f),.19f);
     }
+    if(Tactic.Major && Tactic.Shape==EFootprint::Rush && (Tactic.Live || A.Connected<.53f))
+    {
+        const double Run=Tactic.Live?FMath::SmoothStep(0.,.18,.18-Tactic.Left):
+            1.-FMath::SmoothStep(.15,.53,double(A.Connected));
+        const double Side=Tactic.Shoulder;
+        Offset=Tactic.Axis*(FMath::Max(0.,Tactic.Reach-72)*Run)+Tactic.Side()*Side*10*Run;
+        FootTravel=FVector::ZeroVector;
+        LowerWeight=0;
+        if(!Tactic.Live && A.Connected>.065f)
+            Take(Den::Brake,FMath::Min(12.f,(A.Connected-.065f)*30),.095f);
+    }
+    if(Tactic.Spell && Site.Kind==3 && Tactic.Live && !Tactic.Fired)
+    {
+        const double Brake=FMath::SmoothStep(.86,1.03,double(Tactic.Left));
+        Offset+=Tactic.Side()*((I&1)?-1.:1.)*Brake*14;
+    }
+    if(Tactic.Fade>0 && !Tactic.Hit && !Tactic.Broken)
+        Hurt=FMath::Max(Hurt,.62f*FMath::Sin(float(UE_PI)*Tactic.Fade/.54f));
     OffsetWorld=Close?Offset:FMath::VInterpConstantTo(OffsetWorld,Offset,Dt,520.f);
-    Place(A.Feet+A.Lane+OffsetWorld,0);
+    FVector BodySpot=A.Feet+A.Lane+OffsetWorld;
+    Place(BodySpot,0);
+    if(!Tactic.Reposition.IsNearlyZero() && A.Connected>.15f && A.Connected<.54f && Hunt.BellCast.Speed(I)>0)
+        AddWorldOffset(FVector(0,0,14*FMath::Sin(UE_DOUBLE_PI*(A.Connected-.15)/.39)));
+
     Chosen=Focus;
 }

@@ -123,7 +123,7 @@ void FAtlasCanvas::Menus()
            {TEXT("E / Space"),TEXT("Toggle sprint or hold Space. Rest to refill stamina.")},{TEXT("L / Tab"),TEXT("Show routes or change compass range.")}},
           {{TEXT("Click a name"),TEXT("Approach and speak. Hear again repeats the greeting.")},{TEXT("I / V"),TEXT("Use supplies or equip gear. Find shops from the bag.")},
            {TEXT("Q"),TEXT("Find Anselm. After the lesson, mark a path for 1 mana.")},{TEXT("1 / 2 / 3"),TEXT("Use life, mana or vigour. Mana needs the lesson.")},
-           {TEXT("C"),TEXT("Try 1–6. Tab swaps robes. Space casts. Enter accepts.")},{TEXT("Windbell"),TEXT("Walk to the west cart. Choose Enter to cross.")}},
+           {TEXT("C"),TEXT("Try 1–6. Space previews. Enter saves your class.")},{TEXT("Windbell"),TEXT("Walk to the west cart. Choose Enter to cross.")}},
           {{TEXT("B"),TEXT("Check the field guide, drops and hunt earnings.")},{TEXT("Click"),TEXT("Select a creature to hunt or a plant to gather.")},
            {TEXT("Q"),TEXT("Starfall hits up to five active pack members within 4 m.")},{TEXT("Escape"),TEXT("Leave a solo fight. Run out of a pack clearing to escape.")},
            {TEXT("Bell Road"),TEXT("Heal between fights. East Bell leads back to town.")},{TEXT("M / K"),TEXT("Toggle music or Vale footsteps.")}},

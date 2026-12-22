@@ -214,7 +214,9 @@ void FAtlasCanvas::Conversation()
             Bag.CanRest()?TEXT("No mana, coins or draughts left. Anselm can restore one mana for free."):
             FString::Printf(TEXT("Mana %d / %d   ·   A trail costs 1 mana. Anselm helps free when mana, coins and draughts run out."),Bag.ManaNow(),Bag.ManaLimit());
         Copy(Desc,L,V+74,M-L,Height-Row-152,Ivory);
-        Text(P.LessonNotice(),L,Base-Row-31,Body,Mint,M-L);
+        Text(P.LessonNotice(),L,Base-Row-31-(P.PlayerLook()==3?Row+5:0),Body,Mint,M-L);
+        if(P.PlayerLook()==3)
+            H.LessonButtons.Add({E::Train,Button(TEXT("Train spells   ·   Free"),L,Base-2*Row-5,M-L,Row)});
         H.LessonButtons.Add({Give?E::Teach:E::Practise,Button(!Bag.Learned()?TEXT("Learn Waylight"):Give?TEXT("Restore mana"):TEXT("Practise"),L,Base-Row,M-L,Row,O::Legacy,0,true)});
         return;
     }

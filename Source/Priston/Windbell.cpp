@@ -172,7 +172,9 @@ void UWindbellHunt::Restock(int Index)
     auto& Pack=Packs[Index];
     if(!InRoster(Clearings[Index].Kind)) return;
     Pack.Size=Pack.Alive=Wildlife.RandRange(3,PackLimit);
-    Pack.Rest=0;
+    Pack.Rest=Pack.Breath=0;
+    Pack.OpenSides=0;
+    Pack.OpeningPoint=FVector::ZeroVector;
     Pack.Alert=false;
     for(int J=0;J<PackLimit;++J)
     {
@@ -227,9 +229,10 @@ void UWindbellHunt::ClearTarget()
     if(EnemyHP>0 && Animals.IsValidIndex(Target) && Windbell::Sites()[Target].Pack==INDEX_NONE)
         Sounds.Add(EPristonCue::Retreat,0,Position(Target),Target);
 
-    if(Animals.IsValidIndex(Target) && Windbell::Sites()[Target].Pack==INDEX_NONE)
+    if(Solo!=Target && Animals.IsValidIndex(Target) && Windbell::Sites()[Target].Pack==INDEX_NONE)
     {
         Animals[Target].CancelMotion();
+        Animals[Target].Swings=0;
     }
     BasicVisible=false;
     BasicTarget=INDEX_NONE;
@@ -390,8 +393,7 @@ void UWindbellHunt::AdvanceStarfall(float Dt,FVector Here)
     }
 }
 
-// Cast from range or swing at close quarters. Release and impact are timed
-// against the same clock as the attack pose. Leaving combat cancels the spell.
+// The combat clock drives both the animation and the event stream.
 void UWindbellHunt::Cue(int Index,Windbell::ECue Event)
 {
     const auto& A=Animals[Index];
@@ -406,49 +408,13 @@ void UWindbellHunt::Cue(int Index,Windbell::ECue Event)
     {
     case D::Step: Sounds.Add(S::Paw,Site.Kind,A.Feet,Index,.79f); break;
     case D::Notice: Sounds.Add(Site.Pack<0?S::Notice:S::Pack,Site.Kind,A.Feet,Index,.58f); break;
-    case D::Start: Sounds.Add(S::Warning,Site.Kind,A.Feet,Index); break;
-    case D::Release: Sounds.Add(S::Launch,Site.Kind,A.Origin,Index); break;
-    case D::Contact: Sounds.Add(S::Incoming,Site.Kind,A.Feet,Index); break;
+    case D::Start: Sounds.Add(S::Warning,Site.Kind,A.Feet,Index,Site.Pack<0 || A.Move.Major?1.f:.53f); break;
+    case D::Release: Sounds.Add(S::Launch,Site.Kind,A.Origin,Index,Site.Pack<0 || A.Move.Major?1.f:.58f); break;
+    case D::Contact: Sounds.Add(S::Incoming,Site.Kind,A.Move.StrikePoint,Index,Site.Pack<0?1.f:.62f); break;
     case D::Flinch: Sounds.Add(S::Scatter,Site.Kind,A.Feet,Index,.38f); break;
     case D::Stop: Sounds.Add(S::Scatter,Site.Kind,A.Feet,Index,.25f); break;
     case D::Fall: Sounds.Add(S::Fall,Site.Kind,A.Feet,Index,Site.Pack<0?1.f:.52f); break;
     }
-}
-
-void UWindbellHunt::WindUp(int I,const FVector& Here,float TimeLeft)
-{
-    const auto& Site=Windbell::Sites()[I];
-    auto& A=Animals[I];
-    if(TimeLeft>TravelTime+.52f) return;
-    if(!A.Warned && TimeLeft<=(Site.Ranged(FVector::Dist2D(A.Feet,Here))?TravelTime+.5f:.42f))
-    {
-        Cue(I,Windbell::ECue::Start);
-        A.Warned=true;
-    }
-    if(!Site.Species().Caster) return;
-    if(A.Missile<=0)
-    {
-        A.Casting=Site.Ranged(FVector::Dist2D(A.Feet,Here));
-        if(A.Casting && TimeLeft<=TravelTime)
-        {
-            A.Origin=A.Feet+FVector(0,0,Site.AimHeight())+
-                (Here-A.Feet).GetSafeNormal2D()*(Site.Kind==Windbell::Rare?122.:44.);
-            // Use the last evaluated pose at launch. Freeze the source in world
-            // space for the rest of the flight, including threshold crossings.
-            auto* Model=Models.IsValidIndex(I)?Cast<USkeletalMeshComponent>(Models[I].Get()):nullptr;
-            const FName Bone(Den::Bodies[Site.Kind-1].Anchor);
-            if(Model && Model->IsVisible() && Model->GetBoneIndex(Bone)!=INDEX_NONE)
-            {
-                const float Lead=Site.Kind==Windbell::Rare?46.f:Site.Kind==5?15.f:8.f;
-                A.Origin=Model->GetSocketLocation(Bone)+(Here-A.Feet).GetSafeNormal2D()*Lead;
-            }
-            A.Released=0;
-            Cue(I,Windbell::ECue::Release);
-            LastCaster=Site.Kind;
-            ++Launches;
-        }
-    }
-    if(A.Casting && TimeLeft<=TravelTime) A.Missile=FMath::Max(.001f,TimeLeft);
 }
 
 bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Paused)
@@ -460,6 +426,7 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
     auto* Body=CastChecked<UMageMesh>(Player.GetMesh());
     Body->Combat=this;
     if(Paused) return false;
+    const bool Cleric=Body->CurrentLook()==3;
     Sounds.Advance(Dt);
     BasicVisible=false;
     if(BasicConfirmed) BasicAge=FMath::Min(1.f,BasicAge+Dt);
@@ -468,13 +435,8 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
     auto Contact=[&](int Index)
     {
         auto& A=Animals[Index];
-        A.LastRanged=A.Missile>0;
-        A.Missile=0;
         LastAttacker=Sites()[Index].Kind;
         A.Contact=.26f;
-        A.Connected=0;
-        A.Warned=false;
-        ++A.Swings;
         Cue(Index,ECue::Contact);
         AttackFrom=A.Feet;
         ++Bites;
@@ -484,11 +446,20 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
     for(int I=0;I<Cooldown.Num();++I)
     {
         auto& Animal=Animals[I];
+        Animal.ShiftTime=FMath::Max(0.f,Animal.ShiftTime-Dt);
+        Animal.Move.Fade=FMath::Max(0.f,Animal.Move.Fade-Dt);
         Animal.Contact=FMath::Max(0.f,Animal.Contact-Dt);
         Animal.Recoil=FMath::Max(0.f,Animal.Recoil-Dt);
         Animal.Fall=FMath::Max(0.f,Animal.Fall-Dt);
         Animal.Released=FMath::Min(2.f,Animal.Released+Dt);
+        const float Prior=Animal.Connected;
         Animal.Connected=FMath::Min(2.f,Animal.Connected+Dt);
+        if(Prior<.54f && !Animal.Move.Reposition.IsNearlyZero())
+        {
+            const auto Step=FMath::SmoothStep(.15f,.54f,Animal.Connected)-FMath::SmoothStep(.15f,.54f,Prior);
+            Animal.Feet+=Animal.Move.Reposition*(Step*(Cleric?BellCast.Speed(I):1.));
+            Animal.Feet.Z=Height(Animal.Feet.X,Animal.Feet.Y);
+        }
         if(Sites()[I].Pack!=INDEX_NONE || Cooldown[I]<=0 || Cooldown[I]==MAX_flt) continue;
         Cooldown[I]-=Dt;
         if(Cooldown[I]<=0 && FVector::Dist2D(Here,Sites()[I].P)<GuildRules::KeepClear) Cooldown[I]=2;
@@ -506,14 +477,46 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
             else Restock(P);
         }
         if(!Pack.Alive) continue;
+        Pack.Breath=Pack.Alert?FMath::Max(0.f,Pack.Breath-Dt):0.f;
         const bool Before=Pack.Alert;
         const bool Chosen=Available(Target) && Sites()[Target].Pack==P;
         Pack.Alert=!Safe(Here) && Range<(Before?1600.:Chosen?1500.:1000.);
         if(Pack.Alert) Alert=P;
+        if(!Pack.Alert) { Pack.OpenSides=0; Pack.OpeningPoint=FVector::ZeroVector; }
         if(Before && !Pack.Alert) Sounds.Add(EPristonCue::Retreat,
             Clearings[P].Kind,Clearings[P].Centre(),P);
         if(Before && !Pack.Alert && Chosen) ClearTarget();
         if(Range>6800 && !Before) continue;
+        if(!Before && Pack.Alert)
+        {
+            // Find the shortest assignment at entry only. At most 5! choices.
+            // Attack timers stay with the individual, independently of its lane.
+            double Cost[PackLimit][PackLimit]{};
+            int Slots[PackLimit]{};
+            const double Radius=Roster[Clearings[P].Kind-1].Caster?302.:162.;
+            for(int J=0;J<Pack.Size;++J) for(int L=0;L<Pack.Size;++L)
+            {
+                const FVector Seat=Here+FVector(Radius+9*(J%2),0,0).RotateAngleAxis(360.*L/Pack.Size+P*36.,FVector::UpVector);
+                Cost[J][L]=Available(Pack.First+J)?FVector::DistSquared2D(Animals[Pack.First+J].Feet,Seat):0.;
+            }
+            double Total=MAX_dbl;
+            auto Assign=[&](auto&& Self,int J,int Used,double Score)->void
+            {
+                if(Score>=Total) return;
+                if(J==Pack.Size)
+                {
+                    Total=Score;
+                    for(int L=0;L<J;++L) Pack.LaneIndex[L]=Slots[L];
+                    return;
+                }
+                for(int L=0;L<Pack.Size;++L) if(!(Used&(1<<L)))
+                {
+                    Slots[J]=L;
+                    Self(Self,J+1,Used|(1<<L),Score+Cost[J][L]);
+                }
+            };
+            Assign(Assign,0,0,0.);
+        }
         for(int J=0;J<Pack.Size;++J)
         {
             const int I=Pack.First+J;
@@ -523,6 +526,7 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
             if(!Before && Pack.Alert)
             {
                 A.CancelMotion();
+                A.Swings=0;
                 A.Bite=(GuildRules::FirstPack+J*GuildRules::Stagger)/1000.f;
                 if(J==0) Cue(I,ECue::Notice);
 #if !UE_BUILD_SHIPPING
@@ -537,14 +541,28 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
                 if(Before) A.Recoil=0;
             }
             // Keep separate angles around the traveller. The entire chase stays on clear ground.
-            const FVector Ring=FVector((Site.Species().Caster?302:162)+9*(J%2),0,0).RotateAngleAxis(360.*J/Pack.Size+P*36.,FVector::UpVector);
+            const FVector Ring=FVector((Site.Species().Caster?302:162)+9*(J%2),0,0).RotateAngleAxis(360.*Pack.LaneIndex[J]/Pack.Size+P*36.,FVector::UpVector);
             const FVector Patrol=Site.P+FVector(93*FMath::Sin(.56*Now+I),92*FMath::Cos(.47*Now+I),0);
             const FVector Goal=Pack.Alert ? Here+Ring : Patrol;
-            const FVector Gap=(Goal-A.Feet)*FVector(1,1,0);
+            FVector Gap=(Goal-A.Feet)*FVector(1,1,0);
+            // In a crowded approach ease toward the assigned side while far
+            // out. Stop bending before the existing strike perimeter.
+            const double FromPlayer=FVector::Dist2D(A.Feet,Here);
+            if(Pack.Alert && J>0 && FromPlayer>Site.Range()+90)
+            {
+                const double Flank=FMath::SmoothStep(Site.Range()+90,Site.Range()+295,FromPlayer);
+                Gap+=FVector::CrossProduct(FVector::UpVector,Gap.GetSafeNormal2D())*
+                    (Flank*(J%2?1.:-1.)*(P==1?147.:105.));
+            }
             const float Speed=Pack.Alert?305.f+J*9.f:Gap.Size()>180?198.f:62.f;
-            // Preserve the original path, contact distance, timers and Starfall
-            // membership. Passing room is solved on presentation copies below.
-            const FVector Step=Gap.GetClampedToMaxSize(Dt*Speed);
+            // Leave committed feet planted. Presentation spacing stays separate
+            // from the points used for contact, targeting and Starfall.
+            const bool Planted=A.Move.Live || A.Connected<.23f;
+            FVector Step=Planted?FVector::ZeroVector:Gap.GetClampedToMaxSize(Dt*Speed*(Cleric?BellCast.Speed(I):1.));
+            if(Pack.Alert && !Step.IsNearlyZero() && (Safe(A.Feet+Step) || Player.GetWorld()->SweepTestByChannel(
+                A.Feet+FVector(0,0,60),A.Feet+Step+FVector(0,0,60),FQuat::Identity,ECC_Pawn,
+                FCollisionShape::MakeSphere(30),FCollisionQueryParams(SCENE_QUERY_STAT(PackStep),false,&Player))))
+                Step=FVector::ZeroVector;
             A.Velocity=Step/FMath::Max(Dt,.001f);
             A.Feet+=Step;
             A.Feet.Z=Height(A.Feet.X,A.Feet.Y);
@@ -553,23 +571,19 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
             A.Running=Speed>175 && A.Speed>108;
             A.Stride=FMath::Fmod(A.Stride+float(Step.Size()/(Site.Species().Size*(A.Running?Gait.Run:Gait.Walk))),1.f);
             const double D=FVector::Dist2D(Here,A.Feet);
-            const FVector Aim=Pack.Alert && D<Site.Range() ? Here-A.Feet:Gap;
+            const FVector Aim=Planted?A.Move.Axis:Pack.Alert && D<Site.Range() ? Here-A.Feet:Gap;
             if(Aim.Size2D()>1.) A.Yaw=FMath::FixedTurn(A.Yaw,float(Aim.Rotation().Yaw),Dt*410.f);
             if(!Pack.Alert) continue;
             if(D<Best) { Nearest=I; Best=D; }
-            A.Bite=FMath::Max(0.f,A.Bite-Dt);
-            if(D<Site.Range()) WindUp(I,Here,A.Bite);
-            else { A.CancelMotion(); A.Bite=FMath::Max(.99f,A.Bite); }
-            if(D<Site.Range() && A.Bite<=0)
+            if(A.Move.Live || D<Site.Range())
             {
-                // A group has overlapping attacks. Each bite takes roughly one third of a solo hit.
-                HP-=PackHit(Site.Kind);
-#if !UE_BUILD_SHIPPING
-                A.Attacked=true;
-#endif
-                Contact(I);
-                A.Bite=Wildlife.FRandRange(GuildRules::BiteMin/1000.f,GuildRules::BiteMax/1000.f);
+                if(ResolveThreat(I,Player,A.Bite,Dt))
+                {
+                    HP-=PackHit(Site.Kind);
+                    Contact(I);
+                }
             }
+            else { A.CancelMotion(); A.Bite=FMath::Max(.99f,A.Bite-Dt); }
         }
     }
     Danger=FMath::FInterpTo(Danger,Alert!=INDEX_NONE?1.f:EnemyHP>0?.5f:0.f,Dt,2.f);
@@ -591,6 +605,7 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
                 if(Available(I)) A.HP=Health(Sites()[I].Kind);
             }
         }
+        if(Cleric) { BellCast.ResetEncounter(); ResetSolo(); }
         Player.GetCharacterMovement()->StopMovementImmediately();
         Player.SetActorLocation(Bell+FVector(0,0,100),false,nullptr,ETeleportType::TeleportPhysics);
         HP=Life(Level);
@@ -605,7 +620,7 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
     if(NoticeLeft>0 && Alert!=INDEX_NONE && Notice==StarDistanceHint && NearbyEnemies(Here)>0)
         NoticeLeft=0;
     AdvanceStarfall(Dt,Here);
-    if(Alert==INDEX_NONE && !EnemyHP)
+    if(Alert==INDEX_NONE && !EnemyHP && Solo<0)
     {
         Recovery-=Dt;
         if(Recovery<=0 && HP<Life(Level))
@@ -616,11 +631,51 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
         }
     }
     if(!Available(Target)) ClearTarget();
-    if(!Travelling && Target==INDEX_NONE && Available(Nearest) && Best<Sites()[Nearest].Range()) Target=Nearest;
+    if(!Cleric && !Travelling && Target==INDEX_NONE && Available(Nearest) && Best<Sites()[Nearest].Range()) Target=Nearest;
     // All presentation samples see this tick's final counters and outcomes.
     // This includes cancelled hits and the last frame before recovery.
     ON_SCOPE_EXIT { UpdateModels(Dt,Player.GetActorLocation(),Now); };
-    if(!Available(Target) || FVector::Dist2D(Here,Position(Target))>Sites()[Target].Range() || Safe(Here)) return false;
+    if(Cleric)
+    {
+        ClericTick(Player,Dt);
+        if(Solo>=0 && Available(Solo))
+        {
+            const auto& Site=Sites()[Solo];
+            auto& A=Animals[Solo];
+            if(A.Move.Live || (FVector::Dist2D(Here,A.Feet)<=Site.Range() && Sight(Player,A.Feet)))
+            {
+                if(ResolveThreat(Solo,Player,Counter,Dt))
+                {
+                    HP-=Hit(HuntRank(Site.Kind));
+                    Contact(Solo);
+                    if(HP<=0) return Recover();
+                }
+            }
+            else { A.CancelMotion(); Counter=FMath::Max(.98f,Counter); }
+        }
+        return false;
+    }
+    if(!Available(Target)) return false;
+    if(Safe(Here) || Alert>=0)
+    {
+        if(EnemyHP && Sites()[Target].Pack<0) ClearTarget();
+        if(Safe(Here) || Target<0) return false;
+    }
+    const double GapToDen=FVector::Dist2D(Here,Position(Target));
+    if(GapToDen>Sites()[Target].Range()+1.e-5)
+    {
+        if(EnemyHP && Sites()[Target].Pack<0)
+        {
+            if(GapToDen>Sites()[Target].Range()+335.) ClearTarget();
+            else if(Animals[Target].Move.Live && ResolveThreat(Target,Player,Counter,Dt))
+            {
+                HP-=Hit(HuntRank(Sites()[Target].Kind));
+                Contact(Target);
+                if(HP<=0) return Recover();
+            }
+        }
+        return false;
+    }
     const FSite& Site=Sites()[Target];
     if(Site.Plant()) { Collect(Target); return false; }
     const bool Group=Site.Pack!=INDEX_NONE;
@@ -641,8 +696,7 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
     }
     const float BeforeStrike=Strike;
     Strike-=Dt;
-    Counter-=Dt;
-    if(!Group) WindUp(Target,Here,Counter);
+    if(Group) Counter-=Dt;
     if(BeforeStrike>CastTime && Strike<=CastTime)
     {
         BeginBasic(Player);
@@ -675,9 +729,8 @@ bool UWindbellHunt::TickHunt(float Dt,ATraveler& Player,bool Travelling,bool Pau
         Strike=FMath::Max(.71f,Strike+GuildRules::Basic/1000.f);
         if(!EnemyHP) { Collect(Target); return false; }
     }
-    if(!Group && Counter<=0)
+    if(!Group && ResolveThreat(Target,Player,Counter,Dt))
     {
-        Counter=(Site.Species().Caster?GuildRules::RepeatSpell:GuildRules::Repeat)/1000.f;
         HP-=Hit(HuntRank(Site.Kind));
         Contact(Target);
         if(HP<=0) return Recover();

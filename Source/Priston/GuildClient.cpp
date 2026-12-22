@@ -141,7 +141,9 @@ void FGuildClient::Tick(AMarketController& Owner,float Delta)
         UGameplayStatics::OpenLevel(&Owner,At==-1?FName(TEXT("/Game/Maps/MarketSquare")):FName(TEXT("/Game/Maps/WindbellVale")));
         return;
     }
-    const int Style=int(State->GetNumberField(TEXT("look")));
+    // Older local test sessions stored the Court Mage as an alternate at slot 6.
+    const int SavedStyle=int(State->GetNumberField(TEXT("look")));
+    const int Style=SavedStyle==6 ? PristonClasses::Mage : SavedStyle;
     auto* Body=Cast<UMageMesh>(Player->GetMesh());
     if(Style!=Look && Body)
     {

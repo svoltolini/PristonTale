@@ -2,6 +2,8 @@
 
 The ten local monsters have a second animation and material pass. See [the field guide](WINDBELL_VALE.md) for rules and [asset provenance](../ASSETS.md) before handling the private files. The game still accepts a checkout without these local models.
 
+The [combat pass](WINDBELL_COMBAT.md) adds locked attack shapes, movement, interruptions, audio and encounter checks on these same clips. Keep the landing mark and the original aim separate when fitting a contact pose.
+
 ## Animation contract
 
 `Source/Priston/DenLayout.h` lists the inclusive 30 fps takes, per-species dimensions, turn angles and attachment bones. The importer and Blender read it through `Scripts/den_layout.py`. Keep the roster order the same as Windbell.h. New common and Bell Thief timelines end at 429. The legacy timeline ends at 233 for ordinary species and 220 for the Thief. Refined Clover Knave uses its existing 375 endpoint and eight takes. Its six-section original remains under Monsters. The base paint, mesh and texture must stay together.
@@ -14,10 +16,10 @@ The ten local monsters have a second animation and material pass. See [the field
 | Bell Thief | Listening pause, low step and suspended bell | Swipe and alternate, then two chime partial groups |
 | Briar Watch | Tall scanning pose and measured turn | High and low anticipations |
 | Reed Hexer | Short steps, tilting mask | Spring and contracting turquoise ring |
-| Brook Seer | Head-led turn and balancing tail | Compact strike and blue spiral |
+| Brook Seer | Head-led turn and balancing tail | Compact strike and paired blue currents |
 | Scale Warden | Low drive and braking step | Alternating shoulders and feet |
 | Bellscar Orc | Long support phase and counter-rotating shoulders | Wide arcs with a heavy settle |
-| Vale Wyrm | Grounded diagonals, independent tail and folded wings | Neck-led close action and broad ember release |
+| Vale Wyrm | Grounded diagonals, independent tail and folded wings | Neck-led close action and a locked 38° breath fan |
 
 The counter resolves inside `TickHunt`. Animation, cues and transient facets consume its result. Contact never comes from an animation notify. `DenMesh.cpp` maps distance to stride and samples close contact or release at local 16. A cast starts at the moving attachment and freezes its origin at release. A hit interrupts a charging pack member when Starfall imposes its existing delay. A light hit overlays the prior pose. In the development build, `-DenChecks` runs destructive encounter simulations in a disposable tour session. Use it only in a test run.
 

@@ -20,7 +20,7 @@ The packaged Mac tours measured **158,158 m² of connected ground** in Windbell 
 
 1. In Sunwell, choose **Walk to Windbell**. The character passes Sun Gate and the orchard fire. At the west cart choose **Enter Windbell Vale**. Merely walking past it leaves you in town.
 2. At East Bell, choose **Pear Rows** or **Clover Fold** to approach a Clover Knave. The five field buttons lead towards the nearest available solo den on that route. Fields without any active monsters are still open for travel and gathering.
-3. Click a monster to approach and fight. The red bar above it shows remaining health. Close attackers lunge. Watch for a coloured light before a ranged spell. Click the ground or press **Esc** to disengage from a solo hunt.
+3. Click a monster to approach and fight. The red bar above it shows remaining health. A broken rim shows the next attack. Click a nearby clear spot to dodge and keep the solo target. Click the enemy again to close distance. Press **Esc** to cancel focus and run out of danger to end pursuit. See [combat and escape](WINDBELL_COMBAT.md).
 4. Each win gives XP, gold and one material. Gold goes straight into your coin balance for purchases in Sunwell. Press **B** for the field guide, loot and total gold earned on hunts. Gathering Sweetleaf and Silver rush gives no XP or gold.
 5. **Walk to East Bell** takes you back to the shelter. **Return to Sunwell** brings you to the cart on the town side. The clock, weather, music setting, XP and bag follow you across this trip. **Hunting progress lasts for the current play session.** Closing the app clears it. The existing local calendar save is separate.
 
@@ -55,9 +55,11 @@ Choose **Scout a pack** to approach the nearest occupied clearing. The route end
 | Reed Bend | Brook Seers | A longer fight south of the road |
 | South pasture in Bellscar | Scale Wardens | The hardest group beyond the brook |
 
-Each group starts with **three to five monsters**. They close in from several directions, with separate health and attack timers. Watch for a lunge and a brief amber flash at the Mage’s feet when an attack lands. Stand still to defend yourself automatically, or click one to focus on it. Each win gives the same material, gold and XP as a solo win. Each group member deals one third of its solo hit, rounded up.
+Each group starts with **three to five monsters**. They close in from several directions, with separate health and attack timers. Look for the amber lane in Hazel Rise, the gap between blue crests in Reed Bend and the low glowing shoulder in Bellscar. Only one major attack can be active per group. Smaller attacks can overlap. Stand still to defend yourself automatically, or click one to focus on it. Each win gives the same material, gold and XP as a solo win. Each group member deals one third of its solo hit, rounded up.
 
 **Starfall** is the Mage’s first group skill. In the [pack playtest](DEVELOPMENT.md#windbell-vale), press **Q** or click the Starfall icon when several attackers are in reach. A star falls on each member of the active pack within four metres, up to five at once. The numbers above them show how much health they lost. Solitary creatures, plants and other packs stay out of the fight.
+
+The [Cleric](CLERIC.md) starts with Divine Rays on **Q**. Get within 4.5 m of a selected solitary foe or enter an occupied clearing. A single downstroke hits up to six foes around the Cleric, including those behind him. Bellfall is a separate aimed spell available from level 7. Use **H** to put it on the bar at rest.
 
 The Mage needs no mana or training for this skill. An empty cast costs nothing. Once the cast starts, the button counts down 3.25 seconds until it’s ready again. Each star takes 0.76 seconds to land. If a monster moves out of range before impact it escapes the hit. At level one, a star deals up to 32 damage and delays the next attack by 1.45 seconds. The Mage resumes his basic attack automatically. Every defeat counts towards XP and drops, including simultaneous wins.
 

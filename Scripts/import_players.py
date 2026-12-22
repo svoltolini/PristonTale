@@ -117,8 +117,10 @@ def install(source):
     ue.log('PRISTON_PLAYER_SAVED '+name+' '+str(motion.get_play_length()))
 
 
-sources = sorted(p.parent for p in (base/'Saved/Players').glob('*/SK_*.fbx'))
-assert sources
+sources = [base/'Saved/Players'/name for name in ('CourtMage','Knight','Archer','Cleric','Orc','Berserker')]
+for source in sources:
+    if not (source/('SK_'+source.name+'.fbx')).is_file():
+        raise FileNotFoundError('Missing player export in '+str(source))
 for source in sources:
     install(source)
 ue.log('PRISTON_PLAYERS_COMPLETE '+str(len(sources)))

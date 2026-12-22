@@ -32,6 +32,11 @@ protected:
     FVector OffsetWorld=FVector::ZeroVector;
     FVector FootTravel=FVector::ZeroVector;
     bool FourFeet=false;
+    // Small additive component-space rotations inherit the authored take.
+    // Child transforms still resolve in parent order.
+    void SetTell(const class UWindbellHunt& Hunt,int Index);
+    int Gesture=0;
+    float Load=0,Recover=0,Fold=0,ClockSide=1,Feint=0,Skew=0;
     float StopTime=1, LastTurn=0, LowerTime=0, LowerWeight=0;
     int StepIndex=-1;
     bool Moving=false;

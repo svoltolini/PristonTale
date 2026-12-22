@@ -8,13 +8,13 @@ The lakeside city of Sunwell is the first playable area in an original free-to-p
 
 After packaging, double-click `Builds/Mac/Priston.app`. The app contains the game data and runs with the editor closed. This is a locally signed development build for playtesting.
 
-Press **Enter** or click **Play** at the title. Use **P** to pause and resume, **F1** for help and **G** for settings. **Esc** backs out one step, stops a route or opens pause when idle. Quitting ends this session. The calendar and local preferences persist. See [Interface and controls](Docs/INTERFACE.md) for the full route through town, the Vale and back.
+Press **Enter** or click **Play** at the title. Use **P** to pause and resume, **F1** for help and **G** for settings. **Esc** backs out one step, stops a route or opens pause when idle. Quitting ends this session. The calendar, last confirmed class and local preferences persist. See [Interface and controls](Docs/INTERFACE.md) for the full route through town, the Vale and back.
 
 ### Hunt in Windbell Vale
 
 Press **L** and choose **Windbell cart** in Sunwell, then **Enter Windbell Vale** at the west cart. In a build with the [local monster art](Docs/WINDBELL_VALE.md#local-monster-art), open **Routes** and choose **Pear Rows** for a Clover Knave and a Bell Thief. Click a monster to hunt. The red bar shows its health. Press **Esc** to disengage from a solo fight. Press **B** for the field guide. Hunt coins go straight into your purse. The guide also shows how many you earned this session.
 
-**Scout a pack** leads to the edge of an occupied clearing. Step inside to face three to five opponents. Press **Q** or click **Starfall** when the pack closes in. Run beyond the clearing to escape. Sweetleaf and Silver rush grow off the paths. **K** toggles footsteps and **M** toggles music.
+**Scout a pack** leads to the edge of an occupied clearing. Step inside to face three to five opponents. Press **Q** when the pack closes in. The Cleric starts with Divine Rays. Other classes use Starfall. Run beyond the clearing to escape. Sweetleaf and Silver rush grow off the paths. **K** toggles footsteps and **M** toggles music.
 
 Choose **Walk to East Bell** and then **Return to Sunwell** to get back. Your level, XP and bag stay with you until you quit. See the [route map, monster list and plan for 20 hunting maps](Docs/WINDBELL_VALE.md).
 
@@ -34,7 +34,7 @@ Try **Medium** first if turning the camera feels uneven. The percentages apply t
 
 ### The traveller’s HUD
 
-The portrait shows your character and level. Read health in red, mana in blue and stamina in green. The thin gold line tracks experience. Hover over the portrait to see the numbers or select it to inspect your traveller. Mana starts empty until Anselm teaches you Waylight.
+The portrait shows your character and level. Read health in red, mana in blue and stamina in green. The thin gold line tracks experience. Hover over the portrait to see the numbers or select it to inspect your traveller. Waylight charges start empty until Anselm teaches you. Cleric combat MP starts full.
 
 The outdoor map points north. The ivory arrow shows your facing, the pale fan shows your camera direction and the trail follows your current path. Hover for names. Press **J** for the area map. Choose a destination to preview the route and distance, then select **Walk** to leave. You can drag, zoom, filter the list or cancel without moving. Indoors, choose **Return outside** to get back to the streets.
 
@@ -48,7 +48,7 @@ The outdoor map points north. The ivory arrow shows your facing, the pale fan sh
 | Tab / Shift + Tab, arrows, Enter | Move between controls and activate the focused control. Use left and right to change a setting |
 | C | Preview available classes and appearances |
 | B in the Vale | Browse the field guide |
-| Q in the Vale | Cast Starfall against nearby members of an active pack |
+| Q in the Vale | Cast the first equipped Cleric spell, or Starfall for the other classes |
 | K in the Vale | Toggle footsteps |
 | Click the paving | Follow a route around obstacles. The native compass pointer marks the click and a ripple marks the destination |
 | Hold the left button on the ground | Steer towards the pointer. Release to stop. Moving over a button pauses steering |
@@ -86,17 +86,21 @@ The outdoor map points north. The ivory arrow shows your facing, the pale fan sh
 
 ### Explore Sunwell
 
-Choose **Lake Sunwell** and turn towards [the silver firs](Docs/Views/AlpineLake.jpg) on the opposite bank. For a closer look at the materials, visit [the barrel rack](Docs/Views/Cooper.jpg) beside the door of the Sun & Bell and the [weathered houses](Docs/Views/Gallery.jpg) on the Upper River. The mountains, plaster and paving all respond to the same calendar. The Mage wears a blue travelling cloak. Look for Mira’s feathered burgundy hat beside the fountain.
+Choose **Lake Sunwell** and turn towards [the silver firs](Docs/Views/AlpineLake.jpg) on the opposite bank. For a closer look at the materials, visit [the barrel rack](Docs/Views/Cooper.jpg) beside the door of the Sun & Bell and the [weathered houses](Docs/Views/Gallery.jpg) on the Upper River. The mountains, plaster and paving all respond to the same calendar. Look for Mira’s feathered burgundy hat beside the fountain.
 
 Look along the [curved fountain stones](Docs/Views/Coping.jpg), then walk to the [Sun & Bell](Docs/Views/SunBell.jpg) to see the rounded arch and ironwork. The [art guide](Docs/ART_DIRECTION.md) follows this route to the water.
 
 ### Choose a class
 
-With the [local player models](Docs/DEVELOPMENT.md#player-mage) installed, start as the **Sunwell Mage**. Click **Class** beside the clock or press **C** to change to Knight, Archer, Cleric, Orc or Berserker. Select a row or press **1–6**. On the Mage row, **Tab** switches between the Sunwell and Court outfits. Use **Left** and **Right** to turn and **Space** to preview an ordinary attack. Press it again after the animation ends to see the other variation. **Enter** confirms and **Esc** cancels.
+With the [local player models](Docs/DEVELOPMENT.md#player-mage) installed, your first game starts as the **wand Cleric**. Press **C** to try another class. Choose **1** Mage, **2** Knight, **3** Archer, **4** Cleric, **5** Orc or **6** Berserker. Use **Left** and **Right** to turn and **Space** to preview an attack. **Enter** or **Choose** remembers your selection on this device for future launches. **Esc** cancels without changing it.
 
-Your choice lasts for the current session, including trips to Windbell Vale. The six classes share movement, spells, equipment, inventory and level progression. Finish an encounter before switching. Hold **Shift** while moving to walk and release it to run. The university lesson unlocks Waylight. On the Sunwell Mage the waystone lights up above his hand as he casts.
+The six classes share movement, inventory, Waylight and level progression during the current session, including travel between Sunwell and Windbell Vale. Only the class choice carries into a new session. Finish an encounter before switching. Hold **Shift** while moving to walk and release it to run. The university lesson unlocks Waylight.
 
-For a closer look outdoors, zoom all the way in, hold **S** to lower the camera, then use **A** or **D** to orbit. A checkout without the local player models starts with the single travelling Mage.
+For a closer look outdoors, zoom all the way in, hold **S** to lower the camera, then use **A** or **D** to orbit. A checkout without the local player models uses the fallback traveller.
+
+### Play the Cleric of the Sun Bell
+
+To return to the Cleric after choosing another class, press **C**, **4**, **Enter**. Use **H** for the [wand spellbook and training guide](Docs/CLERIC_WAND.md). In the Vale, click a foe to fire Bellbolts and toggle automatic basics with **T**. **Q** brings lightning down on nearby enemies on every side. **4**, **5** and **6** add spells as you level. **7** is for an ultimate. Point and press **X** to dodge. Learn Waylight and practise combat magic separately with Master Anselm.
 
 ### Outfit your traveller
 
@@ -150,7 +154,7 @@ At dusk, look for the bank’s illuminated stone arches and the single Zürich f
 
 ### Visit Priston University
 
-Click **University** to cross town from the waterfront. Look for the open book above the circular window. Orbit with **A** or **D** to see the shelves under the side galleries and zoom in on the two reading desks. Select **Enter library** in the court to walk among the bookshelves. Skill training is planned for later. Click **Market fountain** for the return trip.
+Click **University** to cross town from the waterfront. Look for the open book above the circular window. Orbit with **A** or **D** to see the shelves under the side galleries and zoom in on the two reading desks. Select **Enter library** in the court to walk among the bookshelves. As the Cleric, choose **Train spells** at Anselm’s desk to practise on projections. Click **Market fountain** for the return trip.
 
 [University](Docs/Views/University.jpg) · [Reading desk](Docs/Views/Book.jpg) · [Bank at night](Docs/Views/Bank.jpg) · [Sun Gate and both paths](Docs/Views/Ramparts.jpg) · [Orchard fire](Docs/Views/Hearth.jpg)
 

@@ -172,19 +172,19 @@ The original D Dorian melody in `SunwellMusic.cpp` uses six pulses per bar and a
 
 ## Player Mage
 
-`ATraveler` owns the same capsule, orbit camera and controls on both maps. `PlayerPicker.cpp` previews the actual pawn. Confirming stores the selected look in `UWaylightSession` and refreshes the portrait. The roster shares the existing inventory, abilities and progression. It defaults to the Sunwell Mage on launch. `UMageMesh` changes only the visible skeleton and animation. Waylight and Starfall retain the cast layer. Ordinary attacks use their own poses, clock and sounds. The waystone or hand socket supplies the effect origin.
+`ATraveler` owns the same capsule, orbit camera and controls on both maps. `PlayerPicker.cpp` previews the actual pawn. Confirming stores the selected look in `UWaylightSession` and refreshes the portrait. The roster shares the existing inventory, abilities and progression. The default is the wand Cleric. The only playable Mage is CourtMage from the supplied Mage.glb. The local class preference uses the roster asset name and loads once per game instance. See [cross-launch tests](PLAYERS.md#remembered-class). `UMageMesh` changes only the visible skeleton and animation. Waylight and Starfall retain the cast layer. Ordinary attacks use their own poses, clock and sounds. The waystone or hand socket supplies the effect origin.
 
-To rebuild the optional local class set, close the editor, build the project and use Blender 5.3 with the refined Sunwell GLB and all six filenames listed in [ASSETS.md](../ASSETS.md). Checkpoint and move any prior `Saved/Players` and `Content/Characters/Players` first. These commands run from the project root.
+To rebuild the optional local class set, close the editor, build the project and use Blender 5.3 with the six filenames listed in [ASSETS.md](../ASSETS.md). Checkpoint and move any prior `Saved/Players` and `Content/Characters/Players` first. These commands run from the project root.
 
 ```sh
 ./Scripts/mac.sh build
-./Scripts/mac.sh players "$HOME/Desktop/Priston-Mage/SunwellMage.glb" "$HOME/Downloads"
+./Scripts/mac.sh players "$HOME/Downloads"
 ./Scripts/mac.sh package
 ./Scripts/mac.sh screenshots -RenderOffScreen -NoSound -ClassWalk -MarketHour=15 -UseFixedTimeStep -FPS=30
 ./Scripts/mac.sh tour -RenderOffScreen -NoSound -ValeWalk -ValeRoad -ClassVale
 ```
 
-To reproduce the revised player set from the seven **original** rigged scenes and matching GLBs, use `./Scripts/mac.sh player-refresh "$HOME/Desktop/Priston-Mage"` in place of the `players` command above. The command requires fresh output directories. It reads the masters with scripts disabled, exports each character, reopens the resulting scenes, validates the action ranges and GLB structure, and renders the HUD portraits. The new scenes carry a version marker to prevent a second skinning pass. See [Player production](PLAYERS.md) for the timing contract, local import, tests and fallback checks.
+To reproduce the revised player set from the six **original** rigged scenes and matching GLBs, use `./Scripts/mac.sh player-refresh "$HOME/Desktop/Priston-Mage"` in place of the `players` command above. The command requires fresh output directories. It reads the masters with scripts disabled, exports each character, reopens the resulting scenes, validates the action ranges and GLB structure, and renders the HUD portraits. The new scenes carry a version marker to prevent a second skinning pass. See [Player production](PLAYERS.md) for the timing contract, local import, tests and fallback checks.
 
 Without the local class models, the optional resident wardrobe supplies the travelling Mage through `Scripts/mage.txt`. With neither set installed, the game builds a hooded Mage from the project's robe, mantle and orrery geometry.
 

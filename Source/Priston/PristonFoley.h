@@ -14,6 +14,9 @@ struct FPristonFoley
         float Low=0,Texture=0,Filter=.25f;
         EBus Bus=Action;
         uint8 Priority=0;
+        // Non-tonal air, electric snap and rolling pressure envelopes.
+        uint8 Air=0;
+        float BrightEnd=0.f;
     };
     FMode Modes[128]{};
     float Tails[Buses][2]{};

@@ -75,6 +75,7 @@ void AMarketController::AtlasSync()
 void AMarketController::AtlasNavigate(EAtlasPage Page)
 {
     if(Atlas.Page==Page || bChangingMap) return;
+    if(PlayerLook()==3) GetGameInstance()->GetSubsystem<UWindbellHunt>()->Caster().StopInput();
     auto& U=Atlas;
     U.ReturnFocus.Add(FMath::Max(0,U.Focus));
     U.History.Add(U.Page);
@@ -140,6 +141,7 @@ void AMarketController::AtlasActivate(FAtlasHit Hit)
     const int N=Hit.Value;
     switch(Hit.Op)
     {
+    case O::Spell: SpellCommand(N); break;
     case O::Legacy:
         if(auto* UI=Cast<AMarketHUD>(GetHUD()))
         {

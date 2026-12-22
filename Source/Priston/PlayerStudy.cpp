@@ -46,7 +46,7 @@ void AMarketController::StudyPlayers(float Dt)
         bTour=false;
         FPlatformMisc::RequestExitWithStatus(false,1);
     };
-    static constexpr int Order[]={0,1,6,2,3,4,5};
+    static constexpr int Order[]={0,1,2,3,4,5};
     if(!PlayerStudy)
     {
         PlayerStudy=MakeShared<FPlayerStudy>();
@@ -103,9 +103,8 @@ void AMarketController::StudyPlayers(float Dt)
         const double Before=FPlatformTime::Seconds();
         OpenClasses();
         if(!ClassesOpen()) { Fail(TEXT("class guard")); return; }
-        const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::One};
+        const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
         ClassKey(Keys[S.Look]);
-        if(S.Look==6 && PlayerLook()!=6) ClassKey(EKeys::Tab);
         ClassKey(EKeys::Enter);
         S.SwitchMs=(FPlatformTime::Seconds()-Before)*1000;
         if(PlayerLook()!=S.Look) { Fail(TEXT("selection")); return; }
@@ -369,7 +368,7 @@ void AMarketController::StudyMobility(float Dt)
         bTour=false;
         FPlatformMisc::RequestExitWithStatus(false,1);
     };
-    const int Order[]={0,1,6,2,3,4,5};
+    const int Order[]={0,1,2,3,4,5};
     const int Frame=FMath::RoundToInt((Elapsed-.5f)/Dt);
     if(!Stage || Elapsed>=13.4f)
     {
@@ -385,7 +384,7 @@ void AMarketController::StudyMobility(float Dt)
         {
             int W,H;
             GetViewportSize(W,H);
-            UE_LOG(LogTemp,Display,TEXT("PristonTour PASS %dx%d seven booted routes, sprint depletion, turns and stops"),W,H);
+            UE_LOG(LogTemp,Display,TEXT("PristonTour PASS %dx%d six booted routes, sprint depletion, turns and stops"),W,H);
             bTour=false;
             FPlatformMisc::RequestExit(false);
             return;
@@ -395,9 +394,8 @@ void AMarketController::StudyMobility(float Dt)
         if(Stage) Bag.UpdatePace(16,false,false);
         const int Look=Order[Stage++];
         OpenClasses();
-        const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::One};
+        const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
         ClassKey(Keys[Look]);
-        if(Look==6 && PlayerLook()!=6) ClassKey(EKeys::Tab);
         ClassKey(EKeys::Enter);
         if(PlayerLook()!=Look) { Fail(TEXT("selection")); return; }
         PreviewStarts=Body->Footfalls;

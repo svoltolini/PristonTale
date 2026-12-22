@@ -7,7 +7,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from player_clips import clips
 
 source = Path(sys.argv[sys.argv.index('--')+1]).resolve()
-for name in ('SunwellMage','Knight','CourtMage','Archer','Cleric','Orc','Berserker'):
+for name in ('CourtMage','Knight','Archer','Cleric','Orc','Berserker'):
     scene_file = source/name/(name+'_Rigged.blend')
     bpy.ops.wm.open_mainfile(filepath=str(scene_file),load_ui=False,use_scripts=False)
     scene = bpy.context.scene

@@ -7,6 +7,12 @@ BATCH="$UE/Build/BatchFiles"
 PROJECT="$PWD/Priston.uproject"
 EDITOR="$UE/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor"
 APP="$PWD/Builds/Mac/Priston.app"
+# An optional named local checkpoint lets an existing playtest finish on its own bundle.
+if [[ -n "${PRISTON_CHECKPOINT:-}" ]]; then
+    [[ "$PRISTON_CHECKPOINT" =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2
+    mkdir -p "$PWD/Builds/Mac/$PRISTON_CHECKPOINT"
+    APP="$PWD/Builds/Mac/$PRISTON_CHECKPOINT/Priston.app"
+fi
 
 verify_bundle() {
     local path="$1"
@@ -35,21 +41,19 @@ copy_bundle() {
 }
 
 generate_players() {
-    local refined="${1:?Provide SunwellMage.glb and the six reference models directory}"
-    local sources="${2:?Provide the directory containing the six class GLBs}"
+    # Old invocations passed a separate model first. Only the six class GLBs are used.
+    local sources="${2:-${1:?Provide the directory containing the six class GLBs}}"
     local out="$PWD/Saved/Players" name hero
     local blender=("${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}" --background --factory-startup --disable-autoexec)
     if [[ -e Content/Characters/Players || -e "$out" ]]; then
         echo "Checkpoint and move existing Content/Characters/Players and Saved/Players before rebuilding." >&2
         return 1
     fi
-    [[ -s "$refined" ]] || { echo "Missing $refined" >&2; return 1; }
     local models=(Mage knight archer Clerico Orco Terroncito,)
     for name in "${models[@]}"; do
         [[ -s "$sources/$name.glb" ]] || { echo "Missing $sources/$name.glb" >&2; return 1; }
     done
     mkdir -p "$out" Saved/Logs
-    "${blender[@]}" --python-exit-code 1 --python "$PWD/Scripts/rig_mage.py" -- "$refined" "$out/SunwellMage"
     for name in "${models[@]}"; do
         case "$name" in
             Mage) hero=CourtMage ;;
@@ -75,7 +79,7 @@ refresh_players() {
     fi
     mkdir -p "$out" Saved/Logs
     "${blender[@]}" --python-exit-code 1 --python "$PWD/Scripts/refine_players.py" -- "$masters" "$out" \
-        SunwellMage Knight CourtMage Archer Cleric Orc Berserker
+        CourtMage Knight Archer Cleric Orc Berserker
     finish_players
 }
 
@@ -85,7 +89,7 @@ finish_players() {
     local log="$PWD/Saved/Logs/Players.log"
     "$EDITOR" "$PROJECT" /Engine/Maps/Entry -ExecutePythonScript="$PWD/Scripts/import_players.py" \
         -unattended -nosplash -NoSound -stdout -FullStdOutLogOutput >"$log" 2>&1
-    grep -F "PRISTON_PLAYERS_COMPLETE 7" "$log"
+    grep -F "PRISTON_PLAYERS_COMPLETE 6" "$log"
 }
 
 model_landmarks() {
@@ -185,7 +189,7 @@ check_content() {
 }
 
 build_editor() {
-    "$BATCH/Mac/Build.sh" PristonEditor Mac Development -Project="$PROJECT" -Architecture=arm64 -WaitMutex
+    "$BATCH/Mac/Build.sh" PristonEditor Mac Development -Project="$PROJECT" -Architecture=arm64 -WaitMutex -NoHotReloadFromIDE
 }
 
 ensure_vale_asset() {
@@ -276,10 +280,12 @@ case "${1:-}" in
     # Load only the chosen outfits and their dependencies on licensed machines.
     # A public checkout stays playable with the original procedural figures.
     options=(-iostore)
+    # Opt in only for a code-only test after a full successful cook.
+    if [[ "${PRISTON_REUSE_COOK:-0}" = 1 ]]; then options+=(-skipcook); fi
     if [[ -d Content/Fantacy_NPC && "${PRISTON_BASE_CAST:-0}" != 1 ]]; then
       options+=("-AdditionalCookerOptions=-Package=$(cat Scripts/sunwell_cast.txt Scripts/mage.txt | paste -sd+ -)")
     fi
-    "$BATCH/RunUAT.sh" BuildCookRun -project="$PROJECT" -nop4 -platform=Mac -gamearchitecture=arm64 \
+    "$BATCH/RunUAT.sh" BuildCookRun -WaitForUATMutex -project="$PROJECT" -nop4 -platform=Mac -gamearchitecture=arm64 \
       -clientconfig=Development -build -cook -stage -pak -unattended -utf8output "${options[@]}"
     copy_bundle ;;
   export) copy_bundle ;;
@@ -294,7 +300,7 @@ case "${1:-}" in
       echo "Use WIDTHxHEIGHT for PRISTON_TOUR_SIZE" >&2
       exit 2
     fi
-    log="$PWD/Saved/Logs/$1.log"
+    log="${PRISTON_TOUR_LOG:-$PWD/Saved/Logs/$1.log}"
     "$APP/Contents/MacOS/Priston" -windowed "-ResX=${resolution%x*}" "-ResY=${resolution#*x}" -ForceRes -NoVSync -unattended \
       "${opts[@]}" "${@:2}" >"$log" 2>&1
     grep -F "PristonTour PASS $resolution " "$log" ;;

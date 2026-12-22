@@ -54,6 +54,12 @@ class Guild(unittest.TestCase):
         self.l.audit()
         self.l.db.close()
 
+    def test_class_roster(self):
+        self.assertEqual(self.p()['look'],3)
+        for expected in (4,5,0,1,2,3):
+            self.do('look')
+            self.assertEqual(self.p()['look'],expected)
+
     def test_curve(self):
         self.assertEqual([90,140,210,300,410],[v['need'] for v in R['levels'][1:6]])
         for i,x in enumerate(THRESHOLDS,1):

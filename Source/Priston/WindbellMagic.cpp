@@ -37,6 +37,8 @@ namespace
 {
 using namespace MarketArt;
 
+#include "ThreatArt.inl"
+
 // An eight-point compass rose, spun out of the Mage's orrery. Each trail follows
 // its own curved route and shares the same landing time as the damage calculation.
 void DrawStarfall(FFacets& M,const UWindbellHunt& Hunt,const ATraveler& Player,const UMageMesh& Mage)
@@ -163,12 +165,13 @@ void UWindbellHunt::DrawMagic(const ATraveler& Player)
     M.Points.Reset(); M.Normals.Reset(); M.Colors.Reset(); M.Indices.Reset();
     M.Charts.Reset(); M.Grains.Reset(); M.Strips.Reset();
     const V Up=V::UpVector;
+    if(CastChecked<UMageMesh>(Player.GetMesh())->CurrentLook()==3) DrawBell(M,Player);
     // Marks, travelling spells and collectible gold use one transient section.
     const V Chest=Player.GetActorLocation()+Up*18;
     for(int I=0;I<Animals.Num();++I)
     {
         const auto& A=Animals[I];
-        if(!A.Fall && !A.Missile && !A.Casting && !A.Warned && A.Connected>=.15f) continue;
+        if(!A.Fall && !A.Move.Live && A.Move.Fade<=0) continue;
         const auto& Site=Windbell::Sites()[I];
         if(Site.Plant()) continue;
         if(A.Fall>0)
@@ -178,6 +181,19 @@ void UWindbellHunt::DrawMagic(const ATraveler& Player)
             const V Base=(Models[I].IsValid()?Models[I]->GetComponentLocation():A.Feet)+Up*18;
             // The short fall and the Knave's longer seated landing have different contact times.
             const double Settle=Site.Refined()?Age-1.13:Age-Site.FallTime()*.63;
+            if(!Quiet && Age<.62)
+            {
+                const double F=Age/.62;
+                const int K=Site.Kind;
+                const C Tint=Dye(Site.Species().Tint);
+                for(int J=0;J<5;++J)
+                {
+                    const V Spin=V::ForwardVector.RotateAngleAxis(72*J+F*43,Up);
+                    const V P=Base+Spin*(23+F*39)+Up*(Site.AimHeight()*(1.-F*F)-10);
+                    if(K==3 || K==5 || K==9) M.Gem(P,V(5,5,8)*(1.-F),Tint,4);
+                    else if(K==6) M.Beam(Base+Spin*54,Base+Spin.RotateAngleAxis(33,Up)*68,4*(1-F),Tint);
+                }
+            }
             if(!Quiet && Settle>=0 && Settle<.24)
                 for(int K=0;K<5;++K)
                 {
@@ -198,111 +214,7 @@ void UWindbellHunt::DrawMagic(const ATraveler& Player)
             }
             continue;
         }
-        const C Ember=Dye(Site.Species().Tint);
-        const bool Dart=Site.Kind==3, Mask=Site.Kind==5, Wave=Site.Kind==6;
-        const V Aim=(Chest-A.Feet).GetSafeNormal2D();
-        if(A.Warned && !A.Missile && Available(I) && (Target==I || (Site.Pack!=INDEX_NONE && Site.Pack==Alert)))
-        {
-            const float Left=Site.Pack==INDEX_NONE?Counter:A.Bite;
-            const float Lead=A.Casting?TravelTime:0.f;
-            const double U=FMath::Clamp(1.-(Left-Lead)/(A.Casting?.52:.42),0.,1.);
-            const V Cross=Up^Aim;
-            const double Span=Site.Kind==Windbell::Rare?57.:Site.Kind==8?41.:30.;
-            // Inward facing double chevron. Its outline still reads over snow.
-            for(int Sign:{-1,1})
-            {
-                const V Tip=A.Feet+Aim*(Span+10+12*U)+Up*9;
-                const V Wing=Tip-Aim*14+Cross*(Sign*Span*.64);
-                M.Beam(Wing-Up,Tip-Up,4.1,Dye(0x350e13));
-                M.Beam(Wing,Tip,2.55,Dye(0xff6936));
-                if(Site.Kind==8 || Site.Kind==9)
-                    M.Beam(Wing-Aim*11,Tip-Aim*11,2.,Dye(0xffaf56));
-            }
-            if(!A.Casting && U>.43)
-            {
-                const double Swing=(U-.43)/.57;
-                const V Lift=Up*Site.AimHeight()*.86;
-                const V Near=A.Feet+Lift+Aim*Span;
-                if(Site.Kind==Windbell::BellThief)
-                    M.Gem(Near+Aim*Swing*18,V(2,2,8)*FMath::Sin(Swing*UE_DOUBLE_PI),Dye(0xffce78),5);
-                else if(Site.Kind==4 || Site.Kind==1 || Site.Kind==7)
-                {
-                    const double Polarity=(A.Swings%2)?1.:-1.;
-                    auto Swipe=[&](double T)
-                    { return Near+Cross*(Polarity*Span*(2*T-1))+(Aim*13+Up*(Site.Kind==4?19.:7.))*FMath::Sin(T*UE_DOUBLE_PI); };
-                    for(int J=0;J<3;++J)
-                        M.Beam(Swipe(Swing*(1.-J*.21)),Swipe(Swing*(.79-J*.21)),1.9-.4*J,Ember);
-                }
-            }
-        }
-        if(A.Connected<.15f)
-        {
-            const double U=A.Connected/.15;
-            const V Centre=Chest-Aim*28;
-            const V Side=V::CrossProduct(Aim,Up);
-            if(Site.Kind==6 && A.LastRanged)
-                for(int K=0;K<10;++K)
-                    M.Beam(Centre+Side.RotateAngleAxis(36*K,Aim)*(9+26*U),
-                           Centre+Side.RotateAngleAxis(36*K+29,Aim)*(9+26*U),2*(1-U),Ember);
-            if((Site.Kind==2 || Site.Kind==8 || Site.Kind==7) && !Quiet)
-                for(int K=0;K<4;++K)
-                {
-                    const V Base=A.Feet+Aim*30+Side*((K-1.5)*U*26);
-                    M.Gem(Base+Up*(4+47*U*(1-U)),V(2,2,4)*(1-U),Site.Kind==2?Dye(0x88bd56):Dye(0xba8259),4);
-                }
-            for(int J=0;J<4;++J)
-            {
-                const V Ray=Side.RotateAngleAxis(90*J+13*I,Aim);
-                M.Beam(Centre+Ray*(3+19*U),Centre+Ray*(17+7*U),2*(1-U),Ember);
-            }
-        }
-        if(!A.Casting) continue;
-        if(A.Missile>0)
-        {
-            const double T=FMath::Clamp(1.-A.Missile/TravelTime,0.,1.);
-            const double Size=Site.Kind==Windbell::Rare?15.:Dart?5.:8.;
-            const V Side=V::CrossProduct((Chest-A.Origin).GetSafeNormal(),Up);
-            auto Path=[&](double U)
-            { return FMath::Lerp(A.Origin,Chest,U)+(Up*(Dart?12:Wave?47:30)+Side*((Wave?36:13)*FMath::Sin(I*4.)))*(4*U*(1-U)); };
-            M.Gem(Path(T),V(Size),Ember,5);
-            M.Gem(Path(T)+Up*4,V(Size*.79),Dye(0xffebe2),4);
-            for(int K=0;K<(Quiet?5:10);++K)
-            {
-                double U=T-K*.032;
-                if(U<.01) break;
-                M.Beam(Path(U),Path(FMath::Max(0.,U-.034)),Size*.56*(1-K*.085),Ember);
-                if(Dart)
-                {
-                    if(K==3) for(int Sign:{-1,1})
-                        M.Beam(Path(T),Path(U)+Side*Sign*7,1.65,Gold);
-                }
-                else
-                {
-                    const double Angle=Wave?U*21+T*8:K*UE_DOUBLE_PI*.2+T*5;
-                    const V Radial=Side*FMath::Cos(Angle)+Up*FMath::Sin(Angle);
-                    const V Centre=Mask?Path(T):Path(U);
-                    M.Gem(Centre+Radial*Size*(Mask?1.38:1.),V(Size*(Mask?.27:.39-.03*K)),Ember);
-                }
-            }
-        }
-        else
-        {
-            const float Left=Site.Pack==INDEX_NONE?Counter:A.Bite;
-            if(Left>TravelTime+.52f || Left<=TravelTime) continue;
-            V Source=A.Feet+Up*Site.AimHeight()+Aim*(Site.Kind==Windbell::Rare?122.:44.);
-            const auto* Model=Cast<USkeletalMeshComponent>(Models[I].Get());
-            const FName Anchor(Den::Bodies[Site.Kind-1].Anchor);
-            if(Model && Model->GetBoneIndex(Anchor)!=INDEX_NONE)
-                Source=Model->GetSocketLocation(Anchor)+Aim*(Site.Kind==Windbell::Rare?46.:Mask?15.:8.);
-            const double T=1-(Left-TravelTime)/.52;
-            for(int K=0;K<6;++K)
-            {
-                const V Ray=Up.RotateAngleAxis(60*K+T*(Wave?338:124),Aim);
-                const V Gather=Dart?Up*(-34.+T*34+K*3):Mask?Ray*(36-31*FMath::SmoothStep(0.,.75,T)):
-                    Wave?Ray*(21-10*T)-Aim*K*2:Ray*(27-20*T)-(Aim*76+Up*31)*(1-T);
-                M.Gem(Source+Gather,V(1.5+T*(Site.Kind==Windbell::Rare?4:2)),Ember);
-            }
-        }
+        PaintThreat(M,*this,I,Quiet);
     }
     const auto* Mage=Cast<UMageMesh>(Player.GetMesh());
     if(Mage) DrawStarfall(M,*this,Player,*Mage);
@@ -311,7 +223,7 @@ void UWindbellHunt::DrawMagic(const ATraveler& Player)
         const V Origin=Mage->FocusWorld();
         const V End=Models[Target]->GetComponentLocation()+Up*Windbell::Sites()[Target].AimHeight();
         const V Side=V::CrossProduct(End-Origin,Up).GetSafeNormal();
-        const int Row=PristonClasses::ClassOf(BasicLook);
+        const int Row=BasicLook;
         if(Row==2)
         {
             // A short travelling streak from the moving hand, aimed at the live mark.
@@ -373,7 +285,7 @@ void UWindbellHunt::DrawMagic(const ATraveler& Player)
         }
         else
         {
-            // Two orbiting filaments unwind along a descending arc from the moving orrery.
+            // Two orbiting filaments unwind along a descending arc from the casting hand.
             const double T=1-Strike/Flight;
             auto Arc=[&](double U){return FMath::Lerp(Origin,End,U)+(Up*36+Side*14)*(4*U*(1-U));};
             const V Tip=Arc(T);
@@ -387,7 +299,7 @@ void UWindbellHunt::DrawMagic(const ATraveler& Player)
                     const double Phase=U*13+T*6;
                     const V Twist=Side*FMath::Cos(Phase)+Up*FMath::Sin(Phase);
                     const V Next=Arc(U)+Twist*(Strand*9*FMath::Min(1.,K*.44)*R);
-                    M.Beam(Last,Next,(Strand?1.52:4.8)*R,Strand==0?Ice:Strand<0?(BasicLook==PristonClasses::Court?Dye(0x30d9a3):Blue):Gold);
+                    M.Beam(Last,Next,(Strand?1.52:4.8)*R,Strand==0?Ice:Strand<0?Dye(0x30d9a3):Gold);
                     if(U<=0) break;
                     Last=Next;
                 }
@@ -397,7 +309,7 @@ void UWindbellHunt::DrawMagic(const ATraveler& Player)
     if(ImpactAge<.28f)
     {
         const double T=ImpactAge/.28;
-        const bool MagicHit=PristonClasses::ClassOf(HitLook)==0;
+        const bool MagicHit=HitLook==PristonClasses::Mage;
         const C Tint=Dye(PristonClasses::Looks[HitLook].Colour);
         if(HitLook==4)
         {

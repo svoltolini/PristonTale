@@ -38,8 +38,11 @@ for run in args.runs:
         cuts=[(int(frame),scene) for frame,scene in re.findall(r'FX_CUT frame=(\d+) scene=(\w+)',log)]
         # Use boundaries logged by the game, including the early end of a solo scene.
         if not cuts and video.stem=='PristonPlayers':
-            looks=['Sunwell Mage','Knight','Archer','Cleric','Orc','Berserker','Court Mage']
+            looks=['Mage','Knight','Archer','Cleric','Orc','Berserker']
             frames=re.findall(r'PLAYER_FRAME (\d+) (\d+) ',log)
+            if any(k=='6' for k,_ in frames):  # Archived seven-look recording
+                looks[0]='Sunwell Mage'
+                looks.append('Court Mage')
             if len(frames)==n:cuts=[(i,looks[int(k)]) for i,(k,j) in enumerate(frames) if j=='0' and int(k)<len(looks)]
         elif not cuts and video.stem=='Starfall' and n==384 and 'wardens frame=315' in log:
             cuts=[(0,'Approach'),(92,'First cast'),(192,'Second cast'),(292,'Final cast')]

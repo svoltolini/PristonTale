@@ -21,6 +21,7 @@
 #include "RenderTimer.h"
 #include "PlayerClasses.h"
 #include "DenLayout.h"
+#include "Components/BoxComponent.h"
 #include "Animation/AnimSequence.h"
 #include "Engine/SkeletalMesh.h"
 
@@ -61,8 +62,11 @@ void AMarketController::AdvanceHuntReel()
         bTour=false;
         FPlatformMisc::RequestExitWithStatus(false,1);
     };
+    #include "ThreatFilm.inl"
+    #include "ThreatChecks.inl"
     #include "MonsterChecks.inl"
     #include "MonsterViews.inl"
+    #include "ThreatPerf.inl"
     #include "MonsterBench.inl"
     if(!HuntReel)
     {

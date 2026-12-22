@@ -10,6 +10,9 @@
 #include "Engine/AssetManager.h"
 #include "Engine/StreamableManager.h"
 #include "Misc/PackageName.h"
+#include "Misc/CommandLine.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/SkeletalMesh.h"
@@ -21,11 +24,60 @@ namespace
 const FKey ClassKeys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
 static_assert(UE_ARRAY_COUNT(ClassKeys)==PristonClasses::Count);
 
+// Read once for the game instance. Ordinary tours never read or write a user's
+// selection, and cross-launch tests have their own disposable preference.
+FString ClassPreferencePath()
+{
+#if !UE_BUILD_SHIPPING
+    const TCHAR* Args=FCommandLine::Get();
+    if(FParse::Param(Args,TEXT("PristonTour")))
+    {
+        if(!FParse::Param(Args,TEXT("RosterPreference"))) return {};
+        return FPaths::ProjectSavedDir()/TEXT("Tests/PlayerClass.txt");
+    }
+#endif
+    return FPaths::ProjectSavedDir()/TEXT("Settings/PlayerClass.txt");
+}
+
 UMageMesh* PlayerBody(APawn* Pawn)
 {
     auto* Player=Cast<ATraveler>(Pawn);
     return Player ? Cast<UMageMesh>(Player->GetMesh()) : nullptr;
 }
+}
+
+void UWaylightSession::Initialize(FSubsystemCollectionBase& Collection)
+{
+    Super::Initialize(Collection);
+    const FString Path=ClassPreferencePath();
+#if !UE_BUILD_SHIPPING
+    // The interface edge test explicitly measures Starfall, which the Cleric
+    // does not have. Keep that setup independent of the user's selection.
+    const TCHAR* Args=FCommandLine::Get();
+    if(FParse::Param(Args,TEXT("AtlasCheck")) && FParse::Param(Args,TEXT("AtlasFieldCheck")))
+    {
+        PlayerLook=PristonClasses::Mage;
+        return;
+    }
+    if(Path.IsEmpty())
+    {
+        // Legacy combat reels and pose checks expect the Mage.
+        if(FParse::Param(Args,TEXT("ValeWalk")) || FParse::Param(Args,TEXT("MageViews")))
+            PlayerLook=PristonClasses::Mage;
+        return;
+    }
+#endif
+    FString Selected;
+    if(!FFileHelper::LoadFileToString(Selected,*Path)) return;
+    Selected.TrimStartAndEndInline();
+    for(int I=0;I<PristonClasses::Count;++I)
+    {
+        if(Selected.Equals(PristonClasses::Looks[I].Asset,ESearchCase::IgnoreCase))
+        {
+            PlayerLook=I;
+            return;
+        }
+    }
 }
 
 int AMarketController::PlayerLook() const
@@ -38,7 +90,7 @@ void AMarketController::OpenClasses()
 {
     if(ClassesOpen() || bChangingMap || PlayerLook()==INDEX_NONE || InDialogue() || bBag || bGraphicsOpen) return;
     auto* Hunt=GetGameInstance()->GetSubsystem<UWindbellHunt>();
-    if(bInVale && (Hunt->Alert!=INDEX_NONE || Hunt->EnemyHP || Hunt->ChargingStars()))
+    if(bInVale && (Hunt->Solo>=0 || !Hunt->BellCast.AtRest() || Hunt->Alert!=INDEX_NONE || Hunt->EnemyHP || Hunt->ChargingStars()))
     {
         GetGameInstance()->GetSubsystem<UPristonAudio>()->UI(TEXT("Reject"));
         Hunt->Notify(TEXT("Finish the encounter before changing class."));
@@ -48,11 +100,13 @@ void AMarketController::OpenClasses()
     ClassCamera=GetWorld()->SpawnActor<ACameraActor>();
     if(!ClassCamera) return;
     // Load the optional wardrobe while the picker is open. Leave gameplay
-    // free of persistent references to the other six meshes.
+    // free of persistent references to the other meshes.
     TArray<FSoftObjectPath> Paths;
     for(const auto& Item:PristonClasses::Looks)
     {
-        const FString Name=Item.Asset;
+        FString Name=Item.Asset;
+        if(Name==TEXT("Cleric") && FPackageName::DoesPackageExist(TEXT("/Game/Characters/Players/Varinha/SK_Varinha")))
+            Name=TEXT("Varinha");
         for(const TCHAR* Prefix:{TEXT("SK_"),TEXT("A_")})
         {
             const FString Asset=Prefix+Name;
@@ -66,7 +120,6 @@ void AMarketController::OpenClasses()
     DragRemaining=OrbitSpeed=FVector2D::ZeroVector;
     Player->GetCharacterMovement()->StopMovementImmediately();
     ClassFacing=Player->GetActorRotation();
-    if(PristonClasses::ClassOf(PlayerLook())==0) MageStyle=PlayerLook();
     ClassCamera->GetCameraComponent()->bConstrainAspectRatio=false;
     FrameClass();
     SetViewTarget(ClassCamera);
@@ -110,13 +163,16 @@ void AMarketController::ClassKey(FKey Key)
         Key=UI->ClassAt(UI->LocalPixel(Pixel));
     }
     const int Look=PlayerLook();
-    const int Row=PristonClasses::ClassOf(Look);
     if(Key==EKeys::Escape || Key==EKeys::C || Key==EKeys::Enter)
     {
         auto* Session=GetGameInstance()->GetSubsystem<UWaylightSession>();
         if(Key==EKeys::Enter)
         {
+            if(Session->PlayerLook!=Look) GetGameInstance()->GetSubsystem<UWindbellHunt>()->BellCast.ResetEncounter();
             Session->PlayerLook=Look;
+            const FString PreferenceFile=ClassPreferencePath();
+            if(!PreferenceFile.IsEmpty() && !FFileHelper::SaveStringToFile(PristonClasses::Looks[Look].Asset,*PreferenceFile))
+                UE_LOG(LogTemp,Warning,TEXT("Could not save the selected class to %s"),*PreferenceFile);
             if(UI) UI->RefreshPortrait();
         }
         else if(!Body->SelectLook(Session->PlayerLook)) return;
@@ -138,11 +194,9 @@ void AMarketController::ClassKey(FKey Key)
     int Next=INDEX_NONE;
     for(int I=0;I<PristonClasses::Count;++I)
         if(Key==ClassKeys[I]) Next=I;
-    if(Key==EKeys::Up) Next=(Row+PristonClasses::Count-1)%PristonClasses::Count;
-    if(Key==EKeys::Down) Next=(Row+1)%PristonClasses::Count;
-    if(Next==0) Next=MageStyle;
-    if(Key==EKeys::Tab && Row==0) Next=Look==0 ? PristonClasses::Court : 0;
-    if(Next!=INDEX_NONE && Body->SelectLook(Next) && PristonClasses::ClassOf(Next)==0) MageStyle=Next;
+    if(Key==EKeys::Up) Next=(Look+PristonClasses::Count-1)%PristonClasses::Count;
+    if(Key==EKeys::Down) Next=(Look+1)%PristonClasses::Count;
+    if(Next!=INDEX_NONE) Body->SelectLook(Next);
     if(Look!=PlayerLook()) GetGameInstance()->GetSubsystem<UPristonAudio>()->UI(TEXT("Tab"));
 }
 
@@ -166,8 +220,6 @@ void FAtlasCanvas::Picker()
 {
     const int Look=P.PlayerLook();
     if(Look<0) return;
-    const int Selected=PristonClasses::ClassOf(Look);
-    const int Current=PristonClasses::ClassOf(Bag.PlayerLook);
     const float Width=FMath::Min(W*.44f,440+128*(T-1)),X=48,V=(Y-711)*.5f;
     Panel(X-18,V,Width+36,711);
     Text(TEXT("Choose a class"),X,V+39,1.89*T,Gold,Width-119);
@@ -179,17 +231,16 @@ void FAtlasCanvas::Picker()
     Key(EKeys::Escape,TEXT("Back"),X+Width-110,V+16,110,46);
     for(int J=0;J<PristonClasses::Count;++J)
     {
-        const auto& Item=PristonClasses::Looks[J==Selected?Look:J];
+        const auto& Item=PristonClasses::Looks[J];
         const float Top=V+75+J*64;
-        Key(ClassKeys[J],TEXT(""),X,Top,Width,59,J==Selected);
+        Key(ClassKeys[J],TEXT(""),X,Top,Width,59,J==Look);
         const C Dye=C::FromSRGBColor(FColor(Item.Colour>>16,Item.Colour>>8,Item.Colour));
         Text(FString::FromInt(J+1),X+28,Top+29,Body,Dye,34,.5);
         Text(Item.Title,X+62,Top+29,Body,Ivory,Width-183);
-        if(J==Current) Text(TEXT("Worn"),X+Width-14,Top+29,Body,Mint,100,1);
+        if(J==Bag.PlayerLook) Text(TEXT("Worn"),X+Width-14,Top+29,Body,Mint,100,1);
     }
     Text(PristonClasses::Looks[Look].Order,X+Width*.5,V+486,Body,Gold,Width-16,.5);
-    if(Selected==0) Key(EKeys::Tab,Look==0?TEXT("Try Court robes   ·   Tab"):TEXT("Try Sunwell robes   ·   Tab"),X,V+516,Width,48);
-    else Text(TEXT("Keep your bag, level and skills"),X+Width*.5,V+537,Body,Muted,Width,.5);
+    Text(TEXT("Your choice is saved on this device"),X+Width*.5,V+537,Body,Muted,Width,.5);
     Key(EKeys::Left,TEXT("‹"),X,V+572,68,49);
     Key(EKeys::SpaceBar,TEXT("Preview   ·   Space"),X+76,V+572,Width-152,49);
     Key(EKeys::Right,TEXT("›"),X+Width-68,V+572,68,49);
@@ -211,22 +262,52 @@ void AMarketController::AdvanceClassTour(float Dt)
         FPlatformMisc::RequestExitWithStatus(false,1);
     };
     if(!UI || !Body || PlayerLook()==INDEX_NONE) { Fail(TEXT("missing roster")); return; }
-    if(FParse::Param(FCommandLine::Get(),TEXT("PlayerMigration")))
+    if(FParse::Param(FCommandLine::Get(),TEXT("RosterPreference")))
     {
         Elapsed+=Dt;
         if(Elapsed<1.2f) return;
-        if(PlayerLook()!=0 || Body->HasPlayerClips() || Body->SelectLook(1) || PlayerLook()!=0)
-        { Fail(TEXT("legacy or missing look")); return; }
+        int Expected=PristonClasses::Cleric, Confirm=INDEX_NONE;
+        FParse::Value(FCommandLine::Get(),TEXT("ExpectLook="),Expected);
+        FParse::Value(FCommandLine::Get(),TEXT("ConfirmLook="),Confirm);
+        auto* Session=GetGameInstance()->GetSubsystem<UWaylightSession>();
+        if(PlayerLook()!=Expected || Session->PlayerLook!=Expected)
+        { Fail(TEXT("startup preference")); return; }
+        const FString Mesh=Body->GetSkeletalMeshAsset()->GetName();
+        if((Expected==PristonClasses::Mage && Mesh!=TEXT("SK_CourtMage")) ||
+           (Expected==PristonClasses::Cleric && Mesh!=TEXT("SK_Varinha")))
+        { Fail(TEXT("startup model")); return; }
+        if(bCapture && !Stage)
+        {
+            FScreenshotRequest::RequestScreenshot(TEXT("RosterStart.png"),true,false);
+            ++Stage;
+            return;
+        }
+        if(bCapture && Elapsed<1.45f) return;
         OpenClasses();
-        ClassKey(EKeys::SpaceBar);
-        if(!Body->Previewing()) { Fail(TEXT("legacy preview")); return; }
+        ClassKey(EKeys::One);
         ClassKey(EKeys::Tab);
-        if(PlayerLook()!=6 || !Body->HasPlayerClips()) { Fail(TEXT("mixed wardrobe")); return; }
+        if(PlayerLook()!=PristonClasses::Mage || Body->SelectLook(PristonClasses::Count))
+        { Fail(TEXT("retired look")); return; }
+        ClassKey(EKeys::Down);
+        if(PlayerLook()!=1) { Fail(TEXT("preview")); return; }
         ClassKey(EKeys::Escape);
-        if(PlayerLook()!=0 || Body->Previewing()) { Fail(TEXT("legacy restore")); return; }
+        if(ClassesOpen() || PlayerLook()!=Expected || Session->PlayerLook!=Expected)
+        { Fail(TEXT("cancelled preview")); return; }
+        if(Confirm!=INDEX_NONE)
+        {
+            if(Confirm<0 || Confirm>=PristonClasses::Count) { Fail(TEXT("bad test class")); return; }
+            OpenClasses();
+            ClassKey(ClassKeys[Confirm]);
+            ClassKey(EKeys::Enter);
+            FString Choice;
+            if(ClassesOpen() || PlayerLook()!=Confirm || Session->PlayerLook!=Confirm ||
+               !FFileHelper::LoadFileToString(Choice,*ClassPreferencePath()) ||
+               Choice!=PristonClasses::Looks[Confirm].Asset)
+            { Fail(TEXT("confirmed class")); return; }
+        }
         int W,H;
         GetViewportSize(W,H);
-        UE_LOG(LogTemp,Display,TEXT("PristonTour PASS %dx%d legacy, missing and v2 look"),W,H);
+        UE_LOG(LogTemp,Display,TEXT("PristonTour PASS %dx%d roster loaded=%d mesh=%s confirmed=%d"),W,H,Expected,*Mesh,Confirm);
         bTour=false;
         FPlatformMisc::RequestExit(false);
         return;
@@ -242,7 +323,7 @@ void AMarketController::AdvanceClassTour(float Dt)
     {
         if(bCapture) FScreenshotRequest::RequestScreenshot(TEXT("MarketClass")+Name+TEXT(".png"),true,false);
     };
-    const int Order[]={0,PristonClasses::Court,1,2,3,4,5};
+    const int Order[]={0,1,2,3,4,5};
     const int Step=Stage%8;
     const int Index=Order[Stage/8];
     const auto& Item=PristonClasses::Looks[Index];
@@ -264,10 +345,21 @@ void AMarketController::AdvanceClassTour(float Dt)
     {
         if(Elapsed<.18f) return;
         const double Start=FPlatformTime::Seconds();
-        ClickClass(Index==PristonClasses::Court ? EKeys::Tab : ClassKeys[Index]);
+        ClickClass(ClassKeys[Index]);
         UE_LOG(LogTemp,Display,TEXT("PLAYER_SWAP %s %.3f"),Item.Asset,(FPlatformTime::Seconds()-Start)*1000);
+        FString Expected=FString(TEXT("SK_"))+Item.Asset;
+        if(Index==3)
+        {
+            const FString Grip=TEXT("Varinha");
+            if(FPackageName::DoesPackageExist(TEXT("/Game/Characters/Players/")+Grip+TEXT("/SK_")+Grip))
+            {
+                Expected=TEXT("SK_")+Grip;
+                if(!Body->DoesSocketExist(TEXT("focus_grip")) || !Body->DoesSocketExist(TEXT("focus_tip")))
+                { Fail(TEXT("Cleric sockets")); return; }
+            }
+        }
         if(PlayerLook()!=Index || !Body->DoesSocketExist(TEXT("foot_l")) ||
-            Body->GetSkeletalMeshAsset()->GetName()!=FString(TEXT("SK_"))+Item.Asset)
+            Body->GetSkeletalMeshAsset()->GetName()!=Expected)
         { Fail(TEXT("selection")); return; }
     }
     if(Step==2)
@@ -346,7 +438,7 @@ void AMarketController::AdvanceClassTour(float Dt)
         if(ClassesOpen() || PlayerLook()!=Index) { Fail(TEXT("cancel")); return; }
         int W,H;
         GetViewportSize(W,H);
-        UE_LOG(LogTemp,Display,TEXT("PristonTour PASS %dx%d six classes, seven looks, attack preview, cast, walk, run and cancel"),W,H);
+        UE_LOG(LogTemp,Display,TEXT("PristonTour PASS %dx%d six classes, six looks, attack preview, cast, walk, run and cancel"),W,H);
         bTour=false;
         FPlatformMisc::RequestExit(false);
     }

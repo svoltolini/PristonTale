@@ -64,6 +64,13 @@ void AMarketController::UseWaylight(EWaylightAction Action)
         // wall time so pausing or a long frame cannot swallow the next action.
         const double Time=bTour?GetWorld()->GetRealTimeSeconds():FPlatformTime::Seconds();
         if(Time<NextServiceClick) return;
+        if(Trade==Service::Lesson && Action==E::Train && PlayerLook()==3)
+        {
+            Cancel();
+            bUniversity=true;
+            AtlasNavigate(EAtlasPage::Spells);
+            return;
+        }
         if(Trade==Service::Lesson && Action==E::Teach && (!Lesson.Learned() || Lesson.CanRest()))
         {
             const bool First=!Lesson.Learned();

@@ -115,6 +115,8 @@ bool AMarketController::InputKey(const FInputKeyEventArgs& Params)
         return true;
     }
 #endif
+    if(!bChangingMap && PlayerLook()==3 && !ClassesOpen() && !InDialogue() && !bPickingLight &&
+       Atlas.Page==EAtlasPage::World && BellInput(Params.Key,Params.Event)) return true;
     if(AtlasInput(Params)) return true;
     if(ClassesOpen() && Params.Event!=IE_Released)
     {
@@ -283,13 +285,21 @@ void AMarketController::ToggleGraphics()
 
 void AMarketController::Cancel()
 {
+    bDodgeRoute=false;
     bBag=false;
     bForgePreview=false;
     bPickingLight=false;
     NoticeText.Reset();
     FollowSite=INDEX_NONE;
     bFaceSite=false;
-    if(bInVale) GetGameInstance()->GetSubsystem<UWindbellHunt>()->ClearTarget();
+    if(bInVale)
+    {
+        auto* Hunt=GetGameInstance()->GetSubsystem<UWindbellHunt>();
+        if(PlayerLook()==3) Hunt->BellCast.Cancel();
+        const float Retained=Hunt->Counter;
+        Hunt->ClearTarget();
+        if(Hunt->Solo>=0) Hunt->Counter=Retained;
+    }
     ReleaseGround();
     MarkerTime=-10;
     if(bTalking && Guide())
@@ -371,6 +381,7 @@ void AMarketController::FlushPressedKeys()
     DragRemaining=OrbitDelta=FVector2D::ZeroVector;
     bOrbit=Atlas.Dragging=Atlas.Shift=Atlas.Captured=false;
     OrbitSpeed=CameraKeys=FVector2D::ZeroVector;
+    if(GetGameInstance()) if(auto* Hunt=GetGameInstance()->GetSubsystem<UWindbellHunt>()) Hunt->Caster().StopInput();
     Super::FlushPressedKeys();
 }
 
@@ -387,6 +398,9 @@ void AMarketController::CrossBoundary()
     bChangingMap=true;
     GetGameInstance()->GetSubsystem<UPristonAudio>()->TravelPending=true;
     auto* Hunt=GetGameInstance()->GetSubsystem<UWindbellHunt>();
+    Hunt->ResetSolo();
+    for(auto& A:Hunt->Animals) A.CancelMotion();
+    Hunt->BellCast.ResetEncounter();
     Hunt->Models.Reset();
     Hunt->Returning=bInVale;
     Atlas.Trip=bInVale?TEXT("Sunwell   ·   West cart"):TEXT("Windbell Vale   ·   East Bell");
@@ -397,13 +411,29 @@ void AMarketController::CrossBoundary()
 void AMarketController::ChooseSite(int Index)
 {
     auto* Hunt=GetGameInstance()->GetSubsystem<UWindbellHunt>();
-    if(!Hunt->Available(Index) || Hunt->Target==Index || !GetPawn()) return;
+    if(!Hunt->Available(Index) || !GetPawn()) return;
+    if(Hunt->Target==Index && Hunt->EnemyHP>0 && Windbell::Sites()[Index].Pack<0)
+    {
+        if(PlayerLook()==3) Hunt->BellCast.AutoFire=true;
+        const double Reach=PlayerLook()==3?700.:Windbell::Sites()[Index].Range();
+        bDodgeRoute=false;
+        if(FVector::Dist2D(Hunt->Position(Index),GetPawn()->GetActorLocation())>Reach)
+            FindRoute(Hunt->Position(Index));
+        return;
+    }
+    if(Hunt->Target==Index && PlayerLook()!=3) return;
+    if(PlayerLook()==3 && Hunt->Solo>=0 && Hunt->Solo!=Index)
+    { Hunt->Notify(TEXT("Leave this den or press Esc first")); return; }
     Cancel();
     const FVector P=Hunt->Position(Index);
-    if(FVector::Dist2D(P,GetPawn()->GetActorLocation())<FMath::Min(220.,Windbell::Sites()[Index].Range()) || FindRoute(P))
+    const bool InReach=PlayerLook()==3 && !Windbell::Sites()[Index].Plant() &&
+        !Windbell::Safe(GetPawn()->GetActorLocation()) && FVector::Dist2D(P,GetPawn()->GetActorLocation())<=700 &&
+        Hunt->Sight(*CastChecked<ATraveler>(GetPawn()),P);
+    if(InReach || FVector::Dist2D(P,GetPawn()->GetActorLocation())<FMath::Min(220.,Windbell::Sites()[Index].Range()) || FindRoute(P))
     {
         GetGameInstance()->GetSubsystem<UPristonAudio>()->Effect(EPristonCue::Route);
         Hunt->Target=Index;
+        if(PlayerLook()==3 && !Windbell::Sites()[Index].Plant()) Hunt->BellCast.AutoFire=true;
         bFaceSite=true;
     }
     else { GetGameInstance()->GetSubsystem<UPristonAudio>()->Effect(EPristonCue::Blocked); Hunt->Notify(TEXT("Move closer to the trail")); }
@@ -412,7 +442,7 @@ void AMarketController::ChooseSite(int Index)
 void AMarketController::PrimarySkill()
 {
     if(ClassesOpen() || bBook || InDialogue() || bBag || bGraphicsOpen || !GetPawn()) return;
-    if(bInVale) { UseStarfall(); return; }
+    if(bInVale) { if(PlayerLook()==3) SpellCommand(50); else UseStarfall(); return; }
     if(Room)
     {
         GetGameInstance()->GetSubsystem<UPristonAudio>()->Effect(EPristonCue::Blocked);
@@ -733,7 +763,27 @@ bool AMarketController::PlanRoute(const FVector& Target,TArray<FVector>& Points)
 
 void AMarketController::GroundClick(const FVector& Target)
 {
-    GoTo(Target,false);
+    bool Retain=false;
+    if(bInVale && GetPawn())
+    {
+        auto* Hunt=GetGameInstance()->GetSubsystem<UWindbellHunt>();
+        const int I=Hunt->Target;
+        if(Hunt->Available(I) && Hunt->EnemyHP>0 && Windbell::Sites()[I].Pack<0 &&
+            !Windbell::Safe(Target) && FVector::Dist2D(Target,GetPawn()->GetActorLocation())<=335. &&
+            FVector::Dist2D(Target,Hunt->Position(I))<=Windbell::Sites()[I].Range()+335.)
+        {
+            TArray<FVector> Route;
+            if(PlanRoute(Target,Route))
+            {
+                if(PlayerLook()==3) Hunt->BellCast.Cancel();
+                bFaceSite=false;
+                FollowSite=INDEX_NONE;
+                ClearRoute();
+                Path=MoveTemp(Route); Waypoint=1; bDodgeRoute=Retain=true;
+            }
+        }
+    }
+    if(!Retain) GoTo(Target,false);
     bGroundDown=true;
     GroundPressedAt=GetWorld()->GetTimeSeconds();
     LostGround=RepathIn=0;
@@ -833,6 +883,7 @@ void AMarketController::UpdateTravel(float Dt)
     const FVector2D Turn=OrbitSpeed*Dt+Drag;
     if (!Turn.IsNearlyZero()) Player->Orbit(Turn.X,Turn.Y);
     FollowPointer(Dt);
+    if(PlayerLook()==3) UpdateCleric(Dt);
     if(bInVale)
     {
         auto* Hunt=GetGameInstance()->GetSubsystem<UWindbellHunt>();
@@ -852,10 +903,15 @@ void AMarketController::UpdateTravel(float Dt)
             }
             if(Focus==FollowSite && Gap.Size2D()<690) ClearRoute();
         }
-        if(Hunt->Available(Hunt->Target))
+        if(Path.IsEmpty()) bDodgeRoute=false;
+        if(bDodgeRoute && bSteering && !Path.IsEmpty() && FVector::Dist2D(Path.Last(),Player->GetActorLocation())>335.)
+        { Hunt->ClearTarget(); bDodgeRoute=false; }
+        if(!bDodgeRoute && Hunt->Available(Hunt->Target))
         {
             const FVector Spot=Hunt->Position(Hunt->Target);
-            if(FVector::Dist2D(Spot,Player->GetActorLocation())<=Windbell::Sites()[Hunt->Target].Range())
+            const bool Ranged=PlayerLook()==3 && !Windbell::Sites()[Hunt->Target].Plant();
+            if(FVector::Dist2D(Spot,Player->GetActorLocation())<=(Ranged?700.:Windbell::Sites()[Hunt->Target].Range())
+                && (!Ranged || (!Windbell::Safe(Player->GetActorLocation()) && Hunt->Sight(*Player,Spot) && Hunt->BellCast.AutoFire && !Hunt->BellCast.BusyNow())))
             {
                 ClearRoute();
                 const auto Face=(Spot-Player->GetActorLocation()).GetSafeNormal2D().Rotation();
@@ -952,6 +1008,10 @@ void AMarketController::PlayerTick(float Dt)
     if (bTour)
     {
 #if !UE_BUILD_SHIPPING
+        #if UE_BUILD_DEVELOPMENT
+        if(FParse::Param(FCommandLine::Get(),TEXT("ClericTour"))) ClericTour(Dt);
+        else
+#endif
         if(FParse::Param(FCommandLine::Get(),TEXT("ClassWalk"))) AdvanceClassTour(Dt);
         else
 #endif

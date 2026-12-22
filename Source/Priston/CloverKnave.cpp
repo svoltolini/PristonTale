@@ -10,6 +10,21 @@ enum EKnavePose { Watch=0,Patrol=121,Pivot=154,Guard=185,Rake=234,Scoop=271,Fall
 constexpr float ContactFrame=18.f;
 }
 
+void UDenMesh::SetTell(const UWindbellHunt& Hunt,int Index)
+{
+    const auto& A=Hunt.Animals[Index];
+    const auto& T=A.Move;
+    const auto& S=Windbell::Sites()[Index];
+    Gesture=S.Kind;
+    ClockSide=(T.Live || T.Fade>0)?T.Shoulder:((Index+A.Swings)&1)?-1.f:1.f;
+    const float Cycle=T.Live?FMath::Clamp((T.Lead-T.Left)/FMath::Max(.01f,T.Lead-T.Flight),0.f,1.f):0.f;
+    Load=T.Major?FMath::SmoothStep(.02f,.55f,Cycle)*(1-FMath::SmoothStep(.7f,1.f,Cycle)):0;
+    Feint=Gesture==10 && T.Major?FMath::Sin(float(UE_PI)*FMath::Min(1.f,Cycle*2.55f)):0;
+    Recover=T.Fade>0 && !T.Broken?FMath::Sin(float(UE_PI)*T.Fade/.54f)*(T.Hit?.38f:1.f):0;
+    Fold=A.Fall>0?1-A.Fall/S.FallTime():0;
+    Skew=A.ShiftTime>0?FMath::Clamp(A.Speed/160.f,0.f,1.f):0;
+}
+
 void UDenMesh::Sample(int Start,float Offset,float Dt,float BlendTime)
 {
     if(Current!=Start)
@@ -32,7 +47,8 @@ void UDenMesh::FinalizeBoneTransform()
         const auto& Rig=GetSkeletalMeshAsset()->GetRefSkeleton();
         const bool Blending=Transition<Duration && Previous.Num()==Pose.Num();
         const UAnimSequence* Track=LowerWeight>0?Sequence.Get():nullptr;
-        if((Track || Blending || Hurt>0) && Rig.GetNum()==Pose.Num())
+        const bool Acting=Load>0 || Recover>0 || Fold>0 || Feint>0 || Skew>0;
+        if((Track || Blending || Hurt>0 || Acting) && Rig.GetNum()==Pose.Num())
         {
             // Blend in parent space so a rapid change of direction never
             // shortens a limb. Keep the counter running through incoming hits.
@@ -71,6 +87,47 @@ void UDenMesh::FinalizeBoneTransform()
                     const FQuat Recoil(FVector::CrossProduct(FVector::UpVector,-Forward),
                         FMath::DegreesToRadians((I==Tail?-6.:I==Head?7.:14.)*Hurt));
                     Pose[I].SetRotation(Recoil*Pose[I].GetRotation());
+                }
+                if(Acting)
+                {
+                    const FName Bone=Rig.GetBoneName(I);
+                    const double Settle=FMath::Sin(UE_DOUBLE_PI*Fold);
+                    double Lean=0,Turn=0,Roll=0;
+                    if(I==Chest || I==Spine)
+                    {
+                        constexpr float Angle[]={12,9,4,5,7,5,15,-18,0,7};
+                        if(Gesture!=9) Lean=-Angle[Gesture-1]*Load-9*Recover;
+                        if(Gesture==8) Lean+=10*Settle;
+                        if(Gesture==2 || Gesture==7) Roll=ClockSide*(11*Load-7*Recover+10*Settle);
+                        if(Gesture==4) Turn=ClockSide*(23*Load-15*Recover);
+                        if(Gesture==10) Turn=-24*Feint;
+                        Turn+=Skew*ClockSide*12;
+                    }
+                    if(I==Head)
+                    {
+                        if(Gesture==5) { Lean=13*Load-9*Recover; Roll=11*Recover+6*Settle; }
+                        if(Gesture==1) Lean=5*Load-14*Recover;
+                        if(Gesture==10) Turn=21*Feint;
+                        if(Gesture==9) Lean=-6*Load-8*Recover;
+                        Turn-=Skew*ClockSide*14;
+                    }
+                    if(Gesture==9 && (Bone==TEXT("WingL") || Bone==TEXT("WingR")))
+                    {
+                        const double S=Bone==TEXT("WingL")?1.:-1.;
+                        const double Delay=FMath::Clamp((Fold-(S>0?.08:.26))/.55,0.,1.);
+                        Roll=S*(14*Load-7*Recover+12*FMath::Sin(Delay*UE_DOUBLE_PI));
+                    }
+                    if(Gesture==8 && (Bone==TEXT("ArmR") || Bone==TEXT("ArmL"))) Lean=24*Load;
+                    if(Gesture==10 && Bone==TEXT("Chime")) Roll=23*Feint-25*Recover+13*Settle;
+                    if(Gesture==7 && Bone==TEXT("Tail1")) Turn=ClockSide*(8*Load-11*Recover);
+                    if(Gesture==6 && Bone==TEXT("Tail0")) Turn=ClockSide*(10*Load-12*Recover-17*Skew);
+                    if(Lean || Turn || Roll)
+                    {
+                        const FQuat Add=FQuat(FVector::UpVector,FMath::DegreesToRadians(Turn))*
+                            FQuat(FVector::ForwardVector,FMath::DegreesToRadians(Lean))*
+                            FQuat(FVector::RightVector,FMath::DegreesToRadians(Roll));
+                        Pose[I].SetRotation(Add*Pose[I].GetRotation());
+                    }
                 }
                 Pose[I].NormalizeRotation();
             }
@@ -128,6 +185,7 @@ void UCloverKnaveMesh::Advance(UWindbellHunt& Hunt,int Index,float Dt,const FVec
     using namespace Windbell;
     const auto& Site=Sites()[Index];
     auto& A=Hunt.Animals[Index];
+    SetTell(Hunt,Index);
     Hurt=0;
     if(A.Fall>0)
     {
@@ -142,7 +200,7 @@ void UCloverKnaveMesh::Advance(UWindbellHunt& Hunt,int Index,float Dt,const FVec
         return;
     }
 
-    const bool Selected=Hunt.Target==Index;
+    const bool Selected=Hunt.Target==Index || Hunt.Solo==Index;
     if(Clock<0) Clock=FMath::Fmod(Index*1.71f,12.f);
     if(!Selected)
     {
@@ -170,14 +228,16 @@ void UCloverKnaveMesh::Advance(UWindbellHunt& Hunt,int Index,float Dt,const FVec
     {
         if(!Chosen) Alternate=((Index+Hunt.Wins)%2)!=0;
         GuardClock=FMath::Fmod(GuardClock+Dt,1.6f);
-        const FVector Aim=(Here-A.Feet).GetSafeNormal2D();
+        const bool Locked=A.Move.Live || A.Move.Fade>.13f;
+        const FVector Aim=Locked?A.Move.Axis:(Here-A.Feet).GetSafeNormal2D();
         A.Yaw=FMath::FixedTurn(A.Yaw,float(Aim.Rotation().Yaw),Dt*480.f);
         // Contact is resolved by TickHunt before presentation.
         const float ToHit=Hunt.Counter;
         const bool Attacking=Hunt.EnemyHP && Hunt.Counter>0;
         const float FromHit=1.15f-ToHit;
         const bool Returning=Attacking && FromHit<.55f && (Current==Rake || Current==Scoop);
-        if(Attacking && (ToHit<=.6f || Returning))
+        if(Hunt.Solo==Index && A.Speed>5) Sample(Patrol,32*FMath::Fmod(A.Stride,1.f),Dt,.12f);
+        else if(Attacking && (ToHit<=.6f || Returning))
         {
             if(!Returning && Frame>30 && (Current==Rake || Current==Scoop))
                 Alternate=!Alternate;
@@ -187,7 +247,7 @@ void UCloverKnaveMesh::Advance(UWindbellHunt& Hunt,int Index,float Dt,const FVec
             // plant. Adapt the length of the jump to the actual stopping gap.
             const float Out=FMath::Clamp((K-9)/10,0.f,1.f);
             const float Back=FMath::Clamp((K-25)/8,0.f,1.f);
-            const double Distance=FMath::Clamp(FVector::Dist2D(Here,A.Feet)-67.,-38.,90.);
+            const double Distance=FMath::Clamp(FVector::Dist2D(Locked?A.Move.AimPoint:Here,A.Feet)-67.,-38.,90.);
             OffsetWorld=Aim*Distance*(Out-Back);
         }
         else
@@ -206,6 +266,13 @@ void UCloverKnaveMesh::Advance(UWindbellHunt& Hunt,int Index,float Dt,const FVec
     const FVector Facing=FRotator(0,A.Yaw,0).Vector();
     FVector P=A.Feet+OffsetWorld;
     P.Z=Height(P.X,P.Y)-.6;
+    if(A.Move.Major && A.Move.Live && A.Move.Left<.27f)
+    {
+        const double U=FMath::Clamp(1.-A.Move.Left/.27,0.,1.);
+        P.Z+=4*U*(1-U)*13;
+    }
+    if(A.Move.Major && A.Move.Fade>0 && !A.Move.Hit)
+        Hurt=FMath::Max(Hurt,.91f*FMath::Sin(float(UE_PI)*A.Move.Fade/.54f));
     const FVector Side=FVector::CrossProduct(FVector::UpVector,Facing);
     auto Grade=[&](FVector V)
     {

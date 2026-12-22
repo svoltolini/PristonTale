@@ -52,6 +52,7 @@ void FAtlasCanvas::Book()
         Text(FString::Printf(TEXT("Solo    ·    %d HP    ·    %d per hit"),Health(Rank),Hit(Rank)),Z,V+283,Body,Ivory,R-Z);
         Text(FString::Printf(TEXT("Win    ·    %d XP    ·    %s"),Reward(Rank),*Coins(Entry.Coins)),Z,V+345,Body,Gold,R-Z);
         Text(FString::Printf(TEXT("%s    × %d in bag"),Entry.Loot,Hunt.Bag[U.Creature]),Z,V+404,Body,Mint,R-Z);
+        Text(Tells[U.Creature-1].Hint,Z,V+504,Body*.88f,Mint,R-Z);
         int Active=0,Seconds=MAX_int32;
         for(int J=0;J<Sites().Num();++J)
         {
@@ -80,7 +81,7 @@ void FAtlasCanvas::HuntLabels()
     if(Alert)
     {
         const auto& Pack=Hunt.Packs[Hunt.Alert];
-        const int InReach=Hunt.NearbyEnemies(Here);
+        const int InReach=P.PlayerLook()==3?Hunt.BellCast.Contacts.Num():Hunt.NearbyEnemies(Here);
         const FString Action=Hunt.ChargingStars()?FString::Printf(TEXT("Starfall   × %d"),Hunt.Stars.Num()):
             FString::Printf(TEXT("%d in range"),InReach);
         Hint=FString::Printf(TEXT("%s × %d   ·   %s   ·   Run away to escape"),Sites()[Pack.First].Name(),Pack.Alive,*Action);
@@ -95,6 +96,39 @@ void FAtlasCanvas::HuntLabels()
         Hint=TEXT("Pack ahead   ·   They defend the clearing together");
     else if(Safe(Here)) Hint=Bag.Health()<Bag.MaxHealth()?TEXT("Safe road   ·   Recovering HP"):TEXT("Safe road   ·   East Bell leads home");
     else if(Opt.Tips && U.ShowTip && Hunt.NoticeLeft<=0) Hint=TEXT("Click a creature to hunt or a herb to gather");
+    int Actor=Target;
+    if(Alert)
+    {
+        const auto& Group=Hunt.Packs[Hunt.Alert];
+        for(int I=Group.First;I<Group.First+Group.Size;++I)
+            if(Hunt.Animals[I].Move.Live && Hunt.Animals[I].Move.Major) { Actor=I; break; }
+    }
+    if(Hunt.Available(Actor) && !Sites()[Actor].Plant())
+    {
+        const auto& Site=Sites()[Actor];
+        const auto& Enemy=Hunt.Animals[Actor];
+        const auto& Tactic=Enemy.Move;
+        if(Tactic.Live || Tactic.Fade>0)
+        {
+            const TCHAR* Verb=Tactic.Broken?TEXT("Interrupted"):!Tactic.Live?(Tactic.Hit?TEXT("Recovering"):TEXT("Missed")):
+                Site.Kind==BellThief && Tactic.Major && Tactic.Left>.51f?TEXT("Feint"):
+                Tactic.Major?Tells[Site.Kind-1].Name:Tactic.Spell?TEXT("Shot"):TEXT("Swipe");
+            const auto& Caster=Hunt.BellCast;
+            const auto& Hush=SunBell::Info(SunBell::Hush);
+            const auto& Skill=Caster.Profile.Skills[SunBell::Hush];
+            const double Delay=FMath::Max3(0.,Caster.Busy-Caster.Time,Skill.Ready-Caster.Time);
+            const bool CanBreak=Tactic.Breakable() && P.PlayerLook()==3 && Actor==Target &&
+                Caster.Selected==Actor && Caster.Level>=Hush.Level && !Caster.Safe &&
+                Caster.MP+1.e-6>=Skill.Cost(SunBell::Hush) && Caster.Time>=Caster.StepEnd &&
+                Delay<=.120001 && Delay+.001*Hush.Lift<Tactic.Left-Tactic.Flight &&
+                Caster.Contacts.ContainsByPredicate([&](const auto& Contact)
+                {
+                    return Contact.Id==Actor && Contact.Visible && Contact.Interruptible &&
+                        FVector::Dist2D(Caster.Feet,Contact.Feet)<=Hush.Reach;
+                });
+            Hint=FString::Printf(TEXT("%s   ·   %d HP   ·   %s%s"),Site.Name(),Site.Pack<0?Hunt.EnemyHP:Enemy.HP,Verb,CanBreak?TEXT("   × Hush"):TEXT(""));
+        }
+    }
     auto Banner=[&](const FString& Label,float Y0,C Colour)
     {
         if(Label.IsEmpty()) return;
@@ -103,11 +137,31 @@ void FAtlasCanvas::HuntLabels()
         Text(Label,W*.5,Y0+Row*.5,Body,Colour,D-26,.5);
     };
     if(Bag.Health()*4<=Bag.MaxHealth()) Hint=TEXT("Low HP   ·   ")+Hint;
-    Banner(Hint,Base,Alert || Bag.Health()*4<=Bag.MaxHealth()?Warn:Gold);
+    const bool Fighting=Hunt.Available(Actor) && !Sites()[Actor].Plant() &&
+        (Hunt.Animals[Actor].Move.Live || Hunt.Animals[Actor].Move.Fade>0);
+    // The Cleric owns y=65..108 for casting and spell feedback.
+    const bool ClericBar=P.PlayerLook()==3;
+    const float ActionTop=ClericBar?115.f:80.f;
+    Banner(Hint,Fighting?ActionTop:Base,Alert || Bag.Health()*4<=Bag.MaxHealth()?Warn:Gold);
     if(Hunt.NoticeLeft>0 && P.LessonNotice().IsEmpty() && U.RoomUntil<FPlatformTime::Seconds() &&
         P.MusicNotice()<=H.GetWorld()->GetTimeSeconds() && !H.OverRibbon(Mouse)) Banner(Hunt.Notice,Top,Mint);
 
     TArray<FBox2D,TInlineAllocator<32>> Occupied;
+    if(Fighting)
+    {
+        const float D=FMath::Min(Measure(Hint,Body)+38,W-76);
+        Occupied.Add(Box((W-D)*.5,ActionTop,D,Row));
+        if(ClericBar) Occupied.Add(Box(W*.5-337,65,674,43));
+        // Keep the player and the offered escape path legible in a crowd.
+        auto Reserve=[&](FVector Point)
+        {
+            Point.Z=Windbell::Height(Point.X,Point.Y)+6;
+            const auto At=H.Project(Point);
+            if(At.Z>0) Occupied.Add(Box(At.X/S-47,At.Y/S-21,94,42));
+        };
+        Reserve(Here);
+        if(Alert && Hunt.Packs[Hunt.Alert].OpenSides) Reserve(Hunt.Packs[Hunt.Alert].OpeningPoint);
+    }
     auto Clear=[&](FBox2D Box)
     {
         if(Box.Min.X<5 || Box.Max.X>(W-5)*S || Box.Min.Y<5 || Box.Max.Y>Top*S ||
@@ -160,7 +214,7 @@ void FAtlasCanvas::HuntLabels()
         const float D=Measure(Words,Body)+22;
         const float X=Head.X/S-D*.5;
         float B=Head.Y/S-Row-6;
-        bool Show=Hot || Selected || Site.Plant() || Box(X,B,D,Row).IsInside(Mouse);
+        bool Show=!(Fighting && Actor==Index) && (Hot || Selected || Site.Plant() || Box(X,B,D,Row).IsInside(Mouse));
         auto Label=Box(X,B,D,Row);
         if(Show && !Clear(Label)) { B-=Row+2; Label=Box(X,B,D,Row); Show=Clear(Label); }
         H.SiteTags.Add({Index,Show?Label:FBox2D(ForceInit),BodyBox});
@@ -174,6 +228,12 @@ void FAtlasCanvas::HuntLabels()
         {
             const float Len=Show?D:70,L=Head.X/S-Len*.5,Y0=Show?B+Row-6:Head.Y/S-10;
             if(!Show && !Clear(Box(L,Y0,Len,9))) continue;
+            if(!Show) Occupied.Add(Box(L,Y0,Len,9));
+            if(Site.Kind==Rare && (Show || (Fighting && Actor==Index)))
+            {
+                Rect(L-3,Y0-2,Len+6,12,Gold);
+                for(float Edge:{L-5,L+Len}) Rect(Edge,Y0-5,5,18,Gold);
+            }
             Rect(L,Y0,Len,9,Ink);
             Rect(L+1,Y0+1,(Len-2)*Now/Full,6,C(.91,.13,.06));
             if(Member && Hunt.CanStrikeStar(Index,Here)) Rect(L,Y0+7,Len,2,Mint);

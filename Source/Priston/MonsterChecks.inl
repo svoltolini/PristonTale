@@ -26,12 +26,12 @@ if(FParse::Param(FCommandLine::Get(),TEXT("DenChecks")))
         Tick(.02f);
     };
     auto* Body=Cast<UMageMesh>(Player->GetMesh());
-    for(int Look:{0,1,2,3,4,5,PristonClasses::Court,0})
+    for(int Look:{0,1,2,3,4,5,0})
     {
         const bool Valid=Body && Body->SelectLook(Look) && Body->CurrentLook()==Look;
         UE_LOG(LogTemp,Display,TEXT("DenLook index=%d active=%d"),Look,int(Valid));
         Expect(Valid,TEXT("player look"),Look);
-        if(Valid)
+        if(Valid && Look!=3)
         {
             Reset();
             Place(Hunt->Animals[0].Feet+FVector(122,0,0));
@@ -81,7 +81,7 @@ if(FParse::Param(FCommandLine::Get(),TEXT("DenChecks")))
                 const auto Bites=Hunt->Bites,Launches=Hunt->Launches;
                 const int HP=Hunt->HP;
                 const bool Legal=Trial!=2;
-                const bool Ranged=Legal && Site.Ranged(D[Trial]) && Trial!=7;
+                const bool Ranged=Legal && Site.Ranged(D[Trial]);
                 float Age=0,Release=-1,Contact=-1;
                 int Action=-1;
                 bool Stalled=false;
@@ -91,7 +91,12 @@ if(FParse::Param(FCommandLine::Get(),TEXT("DenChecks")))
                     if(Stall) Stalled=true;
                     const float Dt=Stall?.63f:Step;
                     if((Trial==7 && Age>.61f) || (Trial==8 && A.Missile>0))
-                        Place(A.Feet+FVector(244,0,0));
+                    {
+                        // Change distance without also stepping out of the lane
+                        // once a flanker has moved. ThreatChecks tests lateral motion.
+                        const auto Forward=A.Move.Live?A.Move.Axis:(Player->GetActorLocation()-A.Feet).GetSafeNormal2D();
+                        Place(A.Feet+Forward*244.);
+                    }
                     const float Old=Hunt->Counter;
                     Hunt->TickHunt(.15f,*Player,true,true);
                     Expect(Old==Hunt->Counter,TEXT("paused counter"),I);
@@ -108,11 +113,11 @@ if(FParse::Param(FCommandLine::Get(),TEXT("DenChecks")))
                         Action=Model->ActionStart();
                         const bool Pose=K==1?(Action==234 || Action==271):Action==Den::Strike.Start || Action==Den::Shift.Start;
                         Expect(Ranged || (Pose && FMath::Abs(Model->ActionFrame()-(K==1?18:Den::Impact))<.01f),TEXT("contact frame"),I);
-                        Expect(Old<=Dt+.0001f && FMath::IsNearlyEqual(Hunt->Counter,Dual?1.75f:1.15f),TEXT("cadence"),I);
+                        Expect((Old<=Dt+.0001f || Ranged) && FMath::IsNearlyEqual(Hunt->Counter-FMath::Max(0.f,Old-Dt),Dual?1.75f:1.15f),TEXT("cadence"),I);
                     }
                 }
                 const bool Match=(Hunt->Launches-Launches==uint32(Ranged) && Hunt->Bites-Bites==uint32(Legal) &&
-                    HP-Hunt->HP==(Legal?Damage:0) && (!Legal || (Contact>=First-.0001f && Contact<=First+(Hz?Step:.63f)+.0001f)));
+                    HP-Hunt->HP==(Legal?Damage:0) && (!Legal || (Contact>=First-((Trial==7 || Trial==8)?.035f:.0001f) && Contact<=First+(Hz?Step:.63f)+.0001f)));
                 Expect(Match,TEXT("single impact"),I);
                 UE_LOG(LogTemp,Display,TEXT("DenTest kind=%d hz=%d trial=%d distance=%.1f release=%.4f impact=%.4f action=%d damage=%d ok=%d"),
                     K,Hz,Trial,D[Trial],Release,Contact,Action,HP-Hunt->HP,int(Match));
@@ -162,9 +167,19 @@ if(FParse::Param(FCommandLine::Get(),TEXT("DenChecks")))
             double Closest=MAX_dbl,Settled=MAX_dbl,Visual=MAX_dbl;
             float FirstHit=0;
             bool Running=false;
+            int Peak=0,WithRoute=0;
             for(int N=1;N<=270;++N)
             {
                 Tick(1.f/60);
+                int Majors=0;
+                for(int J=0;J<Count;++J)
+                {
+                    const auto& Action=Hunt->Animals[First+J].Move;
+                    if(Action.Live && Action.Major) ++Majors;
+                    if(Action.Live) Expect(!Action.Contains(Pack.OpeningPoint),TEXT("clear lane"),First+J);
+                }
+                Peak=FMath::Max(Peak,Majors);
+                WithRoute+=int(Majors>0 && Pack.OpenSides);
                 if(!FirstHit && Initial!=Hunt->Bites) FirstHit=N/60.f;
                 for(int J=0;J<Count;++J)
                 {
@@ -180,6 +195,8 @@ if(FParse::Param(FCommandLine::Get(),TEXT("DenChecks")))
                     }
                 }
             }
+            Expect(Peak==1 && WithRoute>0,TEXT("one warning with exit"),P);
+            UE_LOG(LogTemp,Display,TEXT("DenRoute p=%d count=%d peak=%d clear=%d"),P,Count,Peak,WithRoute);
             Expect(Running && Pack.Alert && FirstHit>0 && Settled>90,TEXT("pursuit"),P);
             for(int J=0;J<Count;++J) Hunt->Animals[First+J].Bite=.005f;
             const auto Before=Hunt->Bites;

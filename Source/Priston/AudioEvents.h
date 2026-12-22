@@ -8,7 +8,7 @@ enum class EPristonCue : uint8
     Stars, Land, Scatter, Loot, Level, Gather, Defeat, Low, Tired, Learn, Restore, Waylight, Arrival,
     Equip, Remove, Drink, Bread, Buy, Sell, Forge, Review, Blocked, Route, Stop,
     Focus, Confirm, Back, Open, Close, Map, Zoom, Tab, Reject, Pause, Resume, Title, Bag,
-    Bell, Splash, Mooring, Fabric, Crockery, Room, Notice, Recovered
+    Bell, Splash, Mooring, Fabric, Crockery, Room, Notice, Recovered, Intake, Thunder, Lance, Ice, Toll, Mend, Clamp, Brand, Orbit, FinalRay, Beam, GroundMiss, Drive, RayGather, RayStop, RayContact, StormGather, StormBreak, StormClap
 };
 enum class EFooting : uint8 { Stone, Grass, Trail, Bank, Wood, Hall, Snow };
 struct FPristonEvent

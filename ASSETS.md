@@ -59,6 +59,10 @@ The 15 December 2026 Windbell update derives its ten models, textures, rigs and 
 
 Keep all source art, adapted models, generated surfaces, Unreal imports, review footage and builds local. See [monster production](Docs/WINDBELL_MONSTERS.md) for the animation layout, regeneration, reimport and rollback instructions.
 
+### Windbell combat · 17 December 2026
+
+The [combat revision](Docs/WINDBELL_COMBAT.md) reuses those ten local rigs, clips, painted surfaces and attachment bones. Pose offsets, attack geometry, transient 3D effects and nonmusical contact sounds were authored in the game for this pass. It adds no downloaded assets, external audio or new animation takes. Keep the gameplay recordings, masters, cooked content and local app private.
+
 ## Player Mage and class models
 
 The local Sunwell Mage started as a full-body Priston game capture of the bespoke mantle and orrery on the licensed Quantum Assets Modular Fantasy NPC preset 24. Tripo Studio HD v2.5 reconstructed it on 15 December 2026. The refined GLB uses a face projection from a second in-game view, a rebuilt waystone and brass meridians, and new compass detail. The project owner supplied the six additional models and their embedded textures. `Mage.glb` supplies the Court Mage, `knight.glb` the Knight, `archer.glb` the Archer, `Clerico.glb` the Cleric, `Orco.glb` the Orc and `Terroncito,.glb` the Berserker.
@@ -155,3 +159,17 @@ Priston project audio pass by Codex for the local owner, using UE 5.9 and portab
 ## Spindrift · 16 December 2026
 
 Original Priston lighting and visual effects work made locally by Codex for this project. The editable sources, texture channels, dependencies and build instructions are in [Visual effects](Docs/VISUAL_EFFECTS.md). The Blender study uses original analytic water trajectories and paddle geometry. The Substance 3D Designer graph combines four built-in procedural fields using the project’s Windbell graph helper. Only the packed linear mask T_Spindrift and ten refreshed project materials enter game content. No packaged external graph, third-party mesh, purchased effect, new score or new recording is included in this pass. Existing textures, models, sound and optional licensed content retain their original provenance and terms.
+
+## Cleric of the Sun Bell · private local assets
+
+The two focus variants use the owner's existing fitted Cleric, original robe textures and 21-bone performance from the local player set above. The working copy removes the low mace below the fist. `Scripts/cleric_rig.py` builds new staff and wand geometry, a brass double corona with inlaid stone, two attachment bones and distinct grip, arm, spine and cloth curves. The sun on the back remains part of the supplied surface. The new variants reuse the installed Garb and Inlay materials. Keep the scenes, FBX files, player packages, captured footage and build private with the original models.
+
+`Scripts/import_cleric.py` saves separate local packages under `Content/Characters/Players`. NS_IonDust is derived from Epic's UE 5.9 Niagara DirectionalBurstLightweight template. It supplies secondary impact dust. The bolt filaments, broken circles, glass fan, bell and projections are original procedural geometry in BellLight.cpp. BellBook.cpp draws the interface with the project's existing canvas and glyphs. PristonFoley.cpp synthesises nonmusical friction, impact and crackle effects. No downloaded recordings or external generation services were used.
+
+## Varinha · wand-only combat
+
+The user supplied the Stage B Varinha model, grip and tip joints, performance strip and 17 December wand study. The study guides the pose, branching and contact brightness. No video textures enter the game. The live wrist adjustment, all scripted trajectories and surface shapes, M_SunSilk and M_SunThread were authored locally for this project. NS_SunThread uses an embedded instance of the engine-provided UE 5.9 Niagara StaticBeam emitter as a starting point for its simulation. Its local endpoint, spawn count, custom material, parameter binding and timed presentation are project edits. See [editable sources and generation steps](Docs/CLERIC_WAND.md). The effects use the existing Priston action mixer and session data. The original Mage assets and Cajado remain unchanged.
+
+## Cleric lightning and High Tempest
+
+The original Varinha preview supplies the approved white and blue lightning, hand trail, procedural sound and updated M_SunThread material. The existing Niagara system retains its local fork ribbon. The storm adds the original M_TempestCloud translucent shader authored in Scripts/tempest_light.py. Its four layers of value noise supply cloud edges and internal light. Tempest.cpp positions the billows, paints their ground shadow and constructs world-space lightning, rain, ground arcs and sparks. The effect uses the existing SunSilk shader for the luminous geometry. PristonFoley.cpp creates stereo wind and thunder from filtered noise with separate envelopes. No recordings, third-party cloud textures or video overlays were imported. All sources are local.

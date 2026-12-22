@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GuildRules.h"
+#include "PlayerClasses.h"
 #include "Subsystems/GameInstanceSubsystem.h"
 #include "Waylight.generated.h"
 
@@ -28,7 +29,8 @@ class PRISTON_API UWaylightSession : public UGameInstanceSubsystem
     GENERATED_BODY()
 public:
     bool Entered=false;
-    int32 PlayerLook=0; // Shared inventory and progress survive a change of class.
+    virtual void Initialize(FSubsystemCollectionBase& Collection) override;
+    int32 PlayerLook=PristonClasses::Cleric;
     bool Learned() const { return bLearned; }
     bool Charged() const { return Mana>0; }
     int Coins() const { return Copper; }
@@ -38,6 +40,8 @@ public:
     int ManaLimit() const;
     int Health() const;
     int MaxHealth() const;
+    bool SpendStep() { if(Reserve<25) return false; Reserve-=25; return true; }
+    void RestoreSpark() { Reserve=FMath::Min(100.f,Reserve+8); }
     int Stamina() const { return FMath::CeilToInt(Reserve); }
     int Limit() const { return Equipped(ETradeItem::Belt)?GuildRules::Belt:GuildRules::Pouch; }
     bool CanRest() const { return bLearned && !Mana && !Copper && !Bottles(); }
@@ -77,5 +81,5 @@ private:
 
 enum class EWaylightAction : uint8
 {
-    None, Teach, Practise, Drink, Choose, Fountain, Gate, FindTeacher, FindMerchant
+    None, Teach, Practise, Drink, Choose, Fountain, Gate, FindTeacher, FindMerchant, Train
 };

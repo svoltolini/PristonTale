@@ -652,12 +652,12 @@ void AMarketController::AdvanceTour(float Dt)
                 static int Phase=0;
                 if(!Phase) { OpenClasses(); ++Phase; Elapsed=0; return; }
                 if(Phase<4 && !ClassesOpen()) { Fail(TEXT("lesson preview")); return; }
-                if(Phase==1) { Shot(TEXT("MarketLessonMage.png")); ++Phase; Elapsed=0; return; }
-                if(Phase==2) { ClassKey(EKeys::Tab); ClassKey(EKeys::SpaceBar); ++Phase; Elapsed=0; return; }
+                if(Phase==1) { Shot(TEXT("MarketLessonCleric.png")); ++Phase; Elapsed=0; return; }
+                if(Phase==2) { ClassKey(EKeys::One); ClassKey(EKeys::SpaceBar); ++Phase; Elapsed=0; return; }
                 if(Phase==3) { Shot(TEXT("MarketLessonCourt.png")); ++Phase; Elapsed=0; return; }
                 if(Phase==4) { Shot(TEXT("MarketCourtRest.png")); ++Phase; Elapsed=0; return; }
                 if(Phase==5) { ClassKey(EKeys::Escape); ++Phase; Elapsed=0; return; }
-                if(ClassesOpen() || PlayerLook()!=0) { Fail(TEXT("lesson restore")); return; }
+                if(ClassesOpen() || PlayerLook()!=Lesson.PlayerLook) { Fail(TEXT("lesson restore")); return; }
                 Shot(TEXT("MarketLessonReturn.png"));
             }
             Select(E::Choose);
@@ -2363,19 +2363,18 @@ void AMarketController::AdvanceValeTour(float Dt)
         bTour=false;
         FPlatformMisc::RequestExitWithStatus(false,1);
     };
-    if(Elapsed>95) { Fail(TEXT("timed out")); return; }
+    if(Elapsed>(bInVale && FParse::Param(FCommandLine::Get(),TEXT("ValeReel"))?210.f:95.f)) { Fail(TEXT("timed out")); return; }
     if(!Player || !UI || Elapsed<.5f) return;
     if(FParse::Param(FCommandLine::Get(),TEXT("ClassVale")))
     {
         int TravelLook=2;
         FParse::Value(FCommandLine::Get(),TEXT("TravelLook="),TravelLook);
-        const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::One};
+        const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
         if(TravelLook<0 || TravelLook>=UE_ARRAY_COUNT(Keys)) { Fail(TEXT("look index")); return; }
         if(!bInVale && !Hunt->TravelTest && !Stage && PlayerLook()!=TravelLook)
         {
             OpenClasses();
             ClassKey(Keys[TravelLook]);
-            if(TravelLook==6 && PlayerLook()!=6) ClassKey(EKeys::Tab);
             ClassKey(EKeys::Enter);
         }
         if(PlayerLook()!=TravelLook) { Fail(TEXT("look did not survive level travel")); return; }
@@ -2900,6 +2899,14 @@ void AMarketController::AdvanceValeTour(float Dt)
     {
         if(Hunt->Alert!=0) { Fail(TEXT("pack detection")); return; }
         Shot(TEXT("Pack"));
+        // The Cleric fires Bellbolts only at a selected enemy. Other classes
+        // automatically defend against the nearest member of the pack.
+        if(PlayerLook()==PristonClasses::Cleric)
+        {
+            const int First=Hunt->Packs[0].First;
+            ChooseSite(First);
+            if(Hunt->Target!=First) { Fail(TEXT("Cleric pack selection")); return; }
+        }
         Next(47);
     }
     else if(Stage==47 && Hunt->Wins==2)

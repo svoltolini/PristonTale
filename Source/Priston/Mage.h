@@ -64,6 +64,7 @@ private:
         bool Locked=false;
     };
     FPlant Feet[2];
+    bool bFocusRig=false,bWand=false;
     bool bV2=false,bPositioned=false,bAlternate=false,bNextRight=false;
     float PreviewAge=1,ReactAge=1,RecoverAge=2,CombatWeight=0,ReadyTime=0;
     float LastPace=0,Lean=0,Turn=0,Trail=0,Heading=0,Delta=0,LegFade=.15f;

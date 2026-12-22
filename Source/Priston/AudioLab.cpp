@@ -272,7 +272,7 @@ bool FSunwellSound::Lab()
     {
         const int K=I/30+1;
         const float Pan=K%2?.49f:-.49f;
-        const int Look=(K-1)%7;
+        const int Look=(K-1)%6;
         switch(I%30)
         {
         case 1:S.Dispatch({C::Paw,K,Pan});break;

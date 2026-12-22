@@ -81,9 +81,9 @@ void FPristonFoley::Play(FPristonEvent E)
         Bus=Self?Feet:World;
         if(Self) E.Gain*=2.36f;
         Priority=Self?2:0;
-        const int Look=Self?FMath::Clamp(K,0,6):0;
-        constexpr float Weights[]={.93f,1.03f,.76f,.91f,1.2f,1.06f,.89f};
-        constexpr float Cloth[]={.43f,.28f,.61f,.35f,.21f,.54f,.68f};
+        const int Look=Self?FMath::Clamp(K,0,5):0;
+        constexpr float Weights[]={.89f,1.03f,.76f,.91f,1.2f,1.06f};
+        constexpr float Cloth[]={.68f,.28f,.61f,.35f,.21f,.54f};
         constexpr float Keys[]={172,112,134,109,207,154,86};
         constexpr float Scuff[]={.54f,.68f,.38f,.34f,.27f,.41f,.75f};
         const int Surface=int(E.Floor);
@@ -122,6 +122,20 @@ void FPristonFoley::Play(FPristonEvent E)
         Rub(A.Length*.53f,.018f,A.Grain,.024f);
         if(K==7 || K==2) Tap(K==7?492:198,.011f,.042f);
         if(K==9) Rub(.41f,.031f,.17f);
+        break;
+    case C::Drive:
+        Priority=3;
+        Rub(K==7?.22f:K==4?.3f:.16f,K==8?.065f:.031f,K==7?.66f:.32f);
+        if(K==10) Tap(528,.022f,.04f);
+        if(K==8) Sound(88,.14f,.04f,.73f,-31.f,.06f);
+        break;
+    case C::GroundMiss:
+        // Dry ricochet, damp splash, sliding shield or a spent exhale.
+        Priority=2;
+        Rub(K==9?.46f:K==7?.25f:.12f,.036f,K==5 || K==6?.28f:.78f);
+        if(K==3 || K==4) Tap(621,.018f,.048f);
+        if(K==7 || K==8) Rub(.19f,.022f,.61f,.063f);
+        if(K==10) Ring(981,.014f,.19f,.37f);
         break;
     case C::Notice: case C::Warning: case C::Launch: case C::Incoming: case C::Fall: case C::Scatter:
     {
@@ -172,7 +186,7 @@ void FPristonFoley::Play(FPristonEvent E)
     }
     case C::Begin: case C::Release: case C::Impact:
     {
-        const int Row=K==6?0:FMath::Clamp(K,0,5);
+        const int Row=FMath::Clamp(K,0,5);
         constexpr float Notes[]={367,175,494,330,98,132};
         constexpr float Lift[]={733,282,780,523,121,195};
         constexpr float Body[]={218,156,252,197,103,127};
@@ -181,8 +195,8 @@ void FPristonFoley::Play(FPristonEvent E)
         constexpr float Grit[]={.08f,.28f,.52f,.06f,.46f,.61f};
         const float T=Length[Row],G=Grit[Row];
         Alert=Hz/2;
-        // Same Mage timing, a dry cuff on the street look and glass on the court look.
-        if(K==6)
+        // Glass accent for the Court Mage.
+        if(Row==0)
         {
             Sound(E.Cue==C::Begin?614:1286,.218f,.021f,.18f,-93,.009f,.024f);
             Rub(.25f,.016f,.72f);
@@ -190,7 +204,7 @@ void FPristonFoley::Play(FPristonEvent E)
         if(E.Cue==C::Begin)
         {
             Sound(Notes[Row],.185f,.034f,G,Row==0?106:Row==3?29:-32,0,.043f);
-            Rub(.17f,.026f,K==6?.64f:.33f);
+            Rub(.17f,.026f,Row==0?.64f:.33f);
         }
         else if(E.Cue==C::Release)
         {
@@ -212,6 +226,101 @@ void FPristonFoley::Play(FPristonEvent E)
     case C::Cancel: case C::Miss: Rub(.22f,.037f,.41f); Sound(276,.18f,.016f,.65f,-116); break;
     case C::Pack: Rub(.56f,.065f,.23f); Tap(137,.046f); break;
     case C::Retreat: Rub(.41f,.045f,.49f); Sound(220,.38f,.028f,.27f,-83); break;
+    case C::Intake: Rub(.35f,.038f,.58f); break;
+    case C::RayStop:
+        // Let a cancelled ionisation hiss settle in 9 ms. Never queue a hit.
+        for(int I=0;I<Active;++I) if(Modes[I].Air==1)
+            Modes[I].Length=FMath::Min(Modes[I].Length,Modes[I].Age+Hz/110);
+        break;
+    case C::StormBreak:
+        for(int I=0;I<Active;++I) if(Modes[I].Air==5)
+            Modes[I].Length=FMath::Min(Modes[I].Length,Modes[I].Age+Hz/70);
+        break;
+    case C::StormClap: case C::StormGather:
+    case C::RayGather: case C::RayContact:
+    {
+        // One bounded stereo event per discharge. The victim count adds width
+        // and pressure, never an extra crack. Cutoffs are per-sample low passes.
+        const bool Lift=E.Cue==C::RayGather;
+        Priority=Lift?2:3;
+        const float Weight=FMath::Clamp((K-1)*.2f,0.f,1.f);
+        auto Air=[&](uint8 Shape,float At,float Time,float Level,float Side,float Start,float Finish,float Bottom)
+        {
+            if(Active>=int(UE_ARRAY_COUNT(Modes))) return;
+            Sound(100,Time,Level,1,0,At,.002f,Start);
+            FMode& Layer=Modes[Active-1];
+            Layer.Air=Shape;
+            Layer.Skin=Variation.FRandRange(.81f,1.21f);
+            Layer.BrightEnd=Finish;
+            Layer.Filter=Bottom;
+            Layer.Left*=FMath::Sqrt(1.f-Side);
+            Layer.Right*=FMath::Sqrt(1.f+Side);
+        };
+        if(E.Cue==C::StormGather)
+        {
+            Air(5,0,.61f,.25f, .53f,.046f,.29f,.021f);
+            Air(5,0,.61f,.25f,-.53f,.046f,.26f,.019f);
+            Air(5,0,.61f,.52f,0,.017f,.043f,.008f);
+        }
+        else if(E.Cue==C::StormClap)
+        {
+            // One pressure front per confirmed pulse. The broad band carries
+            // on small speakers, while the slow band rolls under the next arc.
+            const int Pulse=(K>>4)&3;
+            const float W=FMath::Min(1.f,(K&15)*.19f);
+            const float Finish=Pulse==3?1.f:0.f;
+            const float Weighting=.95f+.12f*W+.09f*Finish+.05f*float(K>=64);
+            const float Bank=(Pulse%2?-.69f:.69f);
+            const float Space=Variation.FRandRange(.81f,1.20f);
+            Air(2,0,.187f,.23f,0,.86f,.13f,.071f);
+            Air(2,.013f,.215f,.25f,-Bank,.42f,.12f,.037f);
+            Air(2,.044f*Space,.23f,.21f,Bank,.33f,.11f,.026f);
+            Air(4,.036f,.29f,.14f,-Bank,.78f,.42f,.19f);
+            Air(3,.005f,.47f,1.37f*Weighting,0,.074f,.021f,.014f);
+            Air(6,.018f,.83f,2.23f*Weighting,0,.028f,.016f,.007f);
+            Air(6,.091f*Space,1.08f,1.49f,-Bank,.022f,.013f,.0055f);
+            Air(6,.153f*Space,1.16f+.19f*Finish,1.38f,Bank,.032f,.009f,.006f);
+            Air(6,.245f*Space,.82f,.55f,Bank,.057f,.024f,.017f);
+            Air(6,.386f*Space,.86f+.16f*Finish,.91f,-Bank,.033f,.011f,.007f);
+        }
+        else if(Lift)
+        {
+            Air(1,0,.49f,.046f,-.18f,.13f,.86f,.085f);
+            Air(1,0,.441f,.061f, .29f,.042f,.36f,.018f);
+        }
+        else
+        {
+            // Direct air tear, lower compression, split reflection and residual
+            // fizz. The distant roll recedes before a second trained release.
+            const float Side=(.35f+.35f*Weight)*(Variation.FRand()>.5f?1.f:-1.f);
+            const float Distance=Variation.FRandRange(.77f,1.22f);
+            Air(2,0,.154f,.21f,0,.91f,.25f,.059f);
+            Air(2,.011f*Distance,.198f,.21f,-Side,.39f,.12f,.023f);
+            Air(2,.033f*Distance,.177f,.18f,Side,.52f,.09f,.038f);
+            Air(3,.009f,.469f,1.27f+.21f*Weight,0,.059f,.019f,.012f);
+            Air(3,.076f*Distance,.585f,.98f,-Side,.062f,.022f,.009f);
+            Air(3,.147f*Distance,.586f,1.03f,Side,.051f,.018f,.007f);
+            Air(3,.213f*Distance,.40f,.39f,-Side,.091f,.032f,.023f);
+            Air(4,.023f*Distance,.349f,.137f,-Side,.91f,.45f,.255f);
+            Air(4,.069f*Distance,.285f,.103f,Side,.77f,.43f,.112f);
+        }
+        break;
+    }
+    case C::Thunder:
+        Priority=4;
+        Tap(97,.115f); Rub(.31f,.092f,.68f);
+        Sound(147,.30f,.078f,.15f,-104);
+        for(int J=0;J<FMath::Min(6,K);++J) Rub(.051f,.021f,.87f,.021f*J);
+        break;
+    case C::Ice: Rub(.23f,.063f,.87f); Tap(2160,.05f); Tap(3187,.022f,.04f); break;
+    case C::Lance: Rub(.19f,.058f,.52f); Sound(620,.18f,.043f,.53f,-470); break;
+    case C::Toll: Tap(123,.09f); Sound(242,.44f,.055f,.14f,-46); Rub(.28f,.051f,.68f); break;
+    case C::Clamp: Rub(.07f,.07f,.82f); Tap(418,.065f,.018f); break;
+    case C::Brand: Rub(.13f,.033f,.59f); Tap(915,.037f); break;
+    case C::Orbit: Rub(.32f,.054f,.35f); Sound(286,.23f,.029f,.58f,98); break;
+    case C::FinalRay: Rub(.36f,.081f,.73f); Tap(139,.095f); Sound(419,.33f,.033f,.39f,-142); break;
+    case C::Beam: Rub(.26f,.038f,.77f); Sound(751,.2f,.022f,.53f,-236); break;
+    case C::Mend: Rub(.31f,.034f,.32f); Tap(902,.022f); break;
     case C::Stars:
         Priority=4; Alert=Hz;
         Rub(.62f,.037f,.32f);
@@ -312,6 +421,53 @@ void FPristonFoley::Sample(float (&Layers)[Buses][2])
         FMode& M=Modes[I];
         if(M.Delay>0) { --M.Delay; continue; }
         const float N=Variation.FRandRange(-1,1);
+        if(M.Air)
+        {
+            const float U=float(M.Age)/M.Length;
+            const float Cut=FMath::Lerp(M.Bright,M.BrightEnd,U);
+            M.Body+=Cut*(N-M.Body);
+            M.Low+=Cut*(M.Body-M.Low);
+            M.Texture+=M.Filter*(M.Low-M.Texture);
+            float Shape=1.f;
+            const float Sec=float(M.Age)/Hz;
+            const float Out=FMath::Min(1.f,float(M.Length-M.Age)/192.f);
+            if(M.Air==1)
+            {
+                Shape=FMath::SmoothStep(.01f,.66f,U)*(1.f-FMath::SmoothStep(.78f,1.f,U));
+                Shape*=.66f+.27f*FMath::Sin((59.f+143.f*U)*Sec*M.Skin);
+                Shape+=.33f*Shape*FMath::Sin(Sec*659.f*M.Skin);
+            }
+            else if(M.Air==5)
+            {
+                Shape=FMath::SmoothStep(0.f,.74f,U)*(1.f-.76f*FMath::SmoothStep(.8f,1.f,U));
+                Shape*=.78f+.14f*FMath::Sin(Sec*37.f*M.Skin);
+            }
+            else if(M.Air==6)
+            {
+                const float Roll=Sec*M.Skin;
+                Shape=FMath::Min(Sec/.041f,1.f)*(1.f-U)*(1.f-.31f*U);
+                Shape*=.75f+.19f*FMath::Sin(21.f*Roll)+.12f*FMath::Sin(51.f*Roll);
+            }
+            else if(M.Air==2)
+                Shape=FMath::Min(Sec/.0019f,1.f)*M.Envelope;
+            else if(M.Air==3)
+            {
+                const float K=1.f-U;
+                Shape=FMath::Min(Sec/.019f,1.f)*K*(.85f-.38f*U)*(.81f+.19f*FMath::Sin(Sec*57.f*M.Skin+M.Left*8.f));
+            }
+            else
+            {
+                const float T=Sec*M.Skin;
+                const float Texture=FMath::Sin(T*453.f)+FMath::Sin(T*153.f)+FMath::Sin(T*814.f);
+                Shape=(1.f-U)*(1.f-U)*(.09f+FMath::Max(0.f,Texture-.36f)*.82f);
+            }
+            M.Resonance=(M.Low-M.Texture)*Shape*Out;
+            Layers[M.Bus][0]+=M.Resonance*M.Left;
+            Layers[M.Bus][1]+=M.Resonance*M.Right;
+            M.Envelope*=M.Damping;
+            if(++M.Age>=M.Length) M=Modes[--Active];
+            continue;
+        }
         M.Body+=M.Bright*(N-M.Body);
         M.Low+=M.Filter*(M.Body-M.Low);
         M.Texture+=.071f*(M.Low-M.Texture);
